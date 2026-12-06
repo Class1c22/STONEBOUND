@@ -1,8 +1,10 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Playables;
 
 // Вимикає головний камінь, його керування і камеру, вмикає камеру синематики й запускає Timeline.
+// Після завершення Timeline показує фінальний екран (EndGameScreen).
 public class EndingCinematicStarter : MonoBehaviour
 {
     public PlayableDirector director;
@@ -32,6 +34,12 @@ public class EndingCinematicStarter : MonoBehaviour
     [Tooltip("Вимкнути AudioListener на старій камері (якщо не вимкнулась разом з обʼєктом)")]
     public bool fixAudioListeners = true;
 
+    [Header("Фінальний екран")]
+    [Tooltip("EndGameScreen на активному обʼєкті, який не вимикається (наприклад GameManager)")]
+    public EndGameScreen endScreen;
+    [Tooltip("За скільки секунд до кінця Timeline вважати катсцену завершеною")]
+    public float endTimeTolerance = 0.05f;
+
     bool started;
 
     void Start()
@@ -46,6 +54,7 @@ public class EndingCinematicStarter : MonoBehaviour
         if (cinemaCamera && t.IsChildOf(cinemaCamera.transform)) return true;
         if (t.IsChildOf(transform)) return true;
         if (director && t.IsChildOf(director.transform)) return true;
+        if (endScreen && t.IsChildOf(endScreen.transform)) return true;
         if (enableObjects != null)
             foreach (var e in enableObjects)
                 if (e && t.IsChildOf(e.transform)) return true;
@@ -58,7 +67,8 @@ public class EndingCinematicStarter : MonoBehaviour
         return go.GetComponent<PlanetGenerator>() != null
             || go.GetComponent<VoxelWorld>() != null
             || go.GetComponent<PlanetEndTrigger>() != null
-            || go.GetComponent<PlayableDirector>() != null;
+            || go.GetComponent<PlayableDirector>() != null
+            || go.GetComponent<EndGameScreen>() != null;
     }
 
     static bool NameIn(string typeName, string[] names)
@@ -157,10 +167,31 @@ public class EndingCinematicStarter : MonoBehaviour
             if (!director.gameObject.activeInHierarchy) director.gameObject.SetActive(true);
             if (restartTimeline) director.time = 0;
             director.Play();
+            StartCoroutine(WaitForEnd());
         }
         else
         {
             Debug.LogWarning("[EndingCinematicStarter] PlayableDirector не призначено, Timeline не запуститься", this);
         }
+    }
+
+    // Чекає кінця Timeline за часом, тому працює і з Wrap Mode = Hold
+    IEnumerator WaitForEnd()
+    {
+        // дочекатись, поки Timeline реально піде
+        yield return null;
+
+        while (director != null)
+        {
+            bool reachedEnd = director.duration > 0
+                && director.time >= director.duration - endTimeTolerance;
+            bool stopped = director.state != PlayState.Playing;
+
+            if (reachedEnd || stopped) break;
+            yield return null;
+        }
+
+        if (endScreen != null) endScreen.Show();
+        else Debug.LogWarning("[EndingCinematicStarter] endScreen не призначено, фінальний екран не покажеться", this);
     }
 }
