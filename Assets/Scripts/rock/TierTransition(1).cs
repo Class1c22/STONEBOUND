@@ -35,6 +35,9 @@ using UnityEngine.SceneManagement;
 //  - розліт (Reveal Trigger, за замовчуванням "loadingrev"): розліт; після нього екран чистий.
 //  Скрипт запускає анімації лише тригерами (Animator.SetTrigger), умови переходів між станами налаштовуєш в Animator.
 //  Після кожного переходу скрипт робить Rebind(): аніматор повертається в стан за замовчуванням.
+//
+// Звук вітру: окремий AudioSource (бажано дитина цього ROOT) із зацикленим клипом. Гучність і висота
+// залежать лише від швидкості каменя.
 [DefaultExecutionOrder(1000)]   // LateUpdate після FollowCamera, щоб зворотний підліт камери накладався поверх неї
 public class TierTransition : MonoBehaviour
 {
@@ -55,6 +58,23 @@ public class TierTransition : MonoBehaviour
     public float autoDelay = 0.5f;
     [Tooltip("Тестова кнопка (тільки в Editor і Development build)")]
     public Key debugKey = Key.N;
+
+    [Header("Звук вітру (від швидкості каменя)")]
+    [Tooltip("AudioSource із зацикленим вітром. Став його дитиною цього ROOT, тоді він переживе перехід між сценами")]
+    public AudioSource windSource;
+    [Tooltip("Зациклений звук вітру")]
+    public AudioClip windClip;
+    [Tooltip("Нижче цієї швидкості вітру не чути")]
+    public float windMinSpeed = 2f;
+    [Tooltip("На цій швидкості вітер на максимумі (постав близько до швидкості зі Shift)")]
+    public float windMaxSpeed = 30f;
+    [Tooltip("1 = лінійно, більше 1 = на малій швидкості тихіше, а на великій різко гучніше")]
+    public float windCurve = 1.5f;
+    [Range(0f, 1f)] public float windMaxVolume = 0.9f;
+    public float windMinPitch = 0.7f;
+    public float windMaxPitch = 1.5f;
+    [Tooltip("Як швидко звук реагує на зміну швидкості")]
+    public float windSmooth = 6f;
 
     [Header("Ріст каменя і відліт камери (до хмарок)")]
     [Tooltip("Скільки триває ріст каменя і віддалення камери, секунд. Хмарки стартують Cover Lead секунд ДО кінця цього часу")]
@@ -130,6 +150,7 @@ public class TierTransition : MonoBehaviour
     }
 
     RockAbsorber rock;
+    Rigidbody rockRb;
     float maxTimer, findTimer;
     bool warnedNoNext;
     bool waitFired;
@@ -155,6 +176,8 @@ public class TierTransition : MonoBehaviour
             foreach (var go in persistentUI) MakePersistent(go);
 
         SetUI(false);   // на старті гри UI переходу сховано
+
+        SetupWind();
     }
 
     // Робить кореневий об'єкт безсмертним. Діти цього ROOT і так переживають сцени.
@@ -190,7 +213,11 @@ public class TierTransition : MonoBehaviour
 
     void Update()
     {
-        if (Instance != this || IsBusy) return;
+        if (Instance != this) return;
+
+        UpdateWind();   // працює й під час переходу (камінь заморожений, тож вітер тихішає)
+
+        if (IsBusy) return;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         var kb = Keyboard.current;
@@ -213,6 +240,44 @@ public class TierTransition : MonoBehaviour
 
         maxTimer = rock.CanTierUp ? maxTimer + Time.deltaTime : 0f;
         if (maxTimer >= autoDelay) GoToNext();
+    }
+
+    // ---------- звук вітру ----------
+
+    void SetupWind()
+    {
+        if (windSource == null) return;
+        if (windClip != null) windSource.clip = windClip;
+        windSource.loop = true;
+        windSource.playOnAwake = false;
+        windSource.spatialBlend = 0f;   // 2D звук, щоб не залежав від позиції
+        windSource.volume = 0f;
+        if (windSource.clip != null) windSource.Play();
+    }
+
+    void UpdateWind()
+    {
+        if (windSource == null || windSource.clip == null) return;
+
+        // швидкість беремо з поточного каменя (після переходу rock оновлюється)
+        if (rock == null) rockRb = null;
+        else if (rockRb == null || rockRb.gameObject != rock.gameObject) rockRb = rock.GetComponent<Rigidbody>();
+
+        float speed = 0f;
+        if (rockRb != null && !rockRb.isKinematic)
+            speed = rockRb.linearVelocity.magnitude;   // повна швидкість, падіння теж свистить
+
+        float t = Mathf.InverseLerp(windMinSpeed, windMaxSpeed, speed);
+        t = Mathf.Pow(t, windCurve);
+
+        float targetVolume = t * windMaxVolume;
+        float targetPitch = Mathf.Lerp(windMinPitch, windMaxPitch, t);
+
+        float k = windSmooth * Time.unscaledDeltaTime;
+        windSource.volume = Mathf.Lerp(windSource.volume, targetVolume, k);
+        windSource.pitch = Mathf.Lerp(windSource.pitch, targetPitch, k);
+
+        if (!windSource.isPlaying) windSource.Play();
     }
 
     // ---------- публічне API ----------
