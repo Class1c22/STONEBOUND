@@ -1,10 +1,11 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.Playables;
 
 // Вимикає головний камінь, його керування і камеру, вмикає камеру синематики й запускає Timeline.
-// Після завершення Timeline показує фінальний екран (EndGameScreen).
+// Після завершення Timeline викликає onCinematicEnd (туди підʼєднується фінальний екран).
 public class EndingCinematicStarter : MonoBehaviour
 {
     public PlayableDirector director;
@@ -21,11 +22,17 @@ public class EndingCinematicStarter : MonoBehaviour
     [Header("Додатково вимкнути скрипти")]
     public Behaviour[] disableScripts;
 
+    [Header("Не вимикати ніколи (GameManager, Canvas фінального екрана)")]
+    public GameObject[] keepObjects;
+
     [Header("Автопошук старого каменя (можна лишити як є)")]
     public string[] rockScriptNames = { "RockAbsorber", "PlanetRockController", "RockController" };
     public string[] cameraScriptNames = { "PlanetCamera", "FollowCamera" };
     public string rockNamePart = "rock";
     public string rockTag = "";  // необовʼязково
+
+    [Header("Обʼєкти з цими скриптами не вимикаються (за назвою класу)")]
+    public string[] criticalScriptNames = { "PlanetGenerator", "VoxelWorld", "PlanetEndTrigger", "EndTrigger" };
 
     [Header("Запуск")]
     public bool playOnStart = false;
@@ -34,11 +41,11 @@ public class EndingCinematicStarter : MonoBehaviour
     [Tooltip("Вимкнути AudioListener на старій камері (якщо не вимкнулась разом з обʼєктом)")]
     public bool fixAudioListeners = true;
 
-    [Header("Фінальний екран")]
-    [Tooltip("EndGameScreen на активному обʼєкті, який не вимикається (наприклад GameManager)")]
-    public EndGameScreen endScreen;
+    [Header("Кінець катсцени")]
     [Tooltip("За скільки секунд до кінця Timeline вважати катсцену завершеною")]
     public float endTimeTolerance = 0.05f;
+    [Tooltip("Сюди підʼєднай EndGameScreen.Show")]
+    public UnityEvent onCinematicEnd;
 
     bool started;
 
@@ -47,28 +54,29 @@ public class EndingCinematicStarter : MonoBehaviour
         if (playOnStart) Begin();
     }
 
-    // Чи належить обʼєкт синематиці (його не можна вимикати)
+    // Чи належить обʼєкт синематиці або списку захищених (його не можна вимикати)
     bool IsCinema(Transform t)
     {
         if (t == null) return false;
         if (cinemaCamera && t.IsChildOf(cinemaCamera.transform)) return true;
         if (t.IsChildOf(transform)) return true;
         if (director && t.IsChildOf(director.transform)) return true;
-        if (endScreen && t.IsChildOf(endScreen.transform)) return true;
         if (enableObjects != null)
             foreach (var e in enableObjects)
                 if (e && t.IsChildOf(e.transform)) return true;
+        if (keepObjects != null)
+            foreach (var k in keepObjects)
+                if (k && t.IsChildOf(k.transform)) return true;
         return false;
     }
 
-    // Обʼєкти, які не можна вимикати, бо на них тримається решта гри
-    static bool IsCritical(GameObject go)
+    // Обʼєкти, які не можна вимикати, бо на них тримається решта гри (перевірка за назвою класу)
+    bool IsCritical(GameObject go)
     {
-        return go.GetComponent<PlanetGenerator>() != null
-            || go.GetComponent<VoxelWorld>() != null
-            || go.GetComponent<PlanetEndTrigger>() != null
-            || go.GetComponent<PlayableDirector>() != null
-            || go.GetComponent<EndGameScreen>() != null;
+        if (go.GetComponent<PlayableDirector>() != null) return true;
+        foreach (var mb in go.GetComponents<MonoBehaviour>())
+            if (mb && NameIn(mb.GetType().Name, criticalScriptNames)) return true;
+        return false;
     }
 
     static bool NameIn(string typeName, string[] names)
@@ -191,7 +199,6 @@ public class EndingCinematicStarter : MonoBehaviour
             yield return null;
         }
 
-        if (endScreen != null) endScreen.Show();
-        else Debug.LogWarning("[EndingCinematicStarter] endScreen не призначено, фінальний екран не покажеться", this);
+        onCinematicEnd?.Invoke();
     }
 }
