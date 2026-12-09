@@ -155,6 +155,41 @@ public class TierTransition : MonoBehaviour
     bool warnedNoNext;
     bool waitFired;
 
+
+    public class TransitionSounds : MonoBehaviour
+    {
+        void OnEnable()
+        {
+            TryHook();
+        }
+
+        bool hooked;
+
+        void Update()
+        {
+            if (!hooked) TryHook();   // TierTransition може з'явитись пізніше
+        }
+
+        void TryHook()
+        {
+            if (TierTransition.Instance == null) return;
+            TierTransition.Instance.Departing += OnDeparting;
+            hooked = true;
+        }
+
+        void OnDisable()
+        {
+            if (hooked && TierTransition.Instance != null)
+                TierTransition.Instance.Departing -= OnDeparting;
+            hooked = false;
+        }
+
+        void OnDeparting()
+        {
+            if (SoundManager.Instance != null) SoundManager.Instance.PlayTierUp();
+        }
+    }
+
     void Awake()
     {
         if (Instance != null && Instance != this)
