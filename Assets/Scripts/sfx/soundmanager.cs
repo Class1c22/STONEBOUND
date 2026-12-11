@@ -25,6 +25,7 @@ public class SoundManager : MonoBehaviour
     public AudioClip[] debrisClips;
     [Range(0f, 1f)] public float debrisVolume = 0.3f;
     public float debrisMinInterval = 0.06f;
+    [Range(0f, 0.3f)] public float debrisPitchRandom = 0.05f;
 
     [Header("Падіння уламків / шматків")]
     public AudioClip[] hitClips;
@@ -37,6 +38,12 @@ public class SoundManager : MonoBehaviour
     public float hitMinInterval = 0.03f;
     [Tooltip("Маса, на якій тон найнижчий")]
     public float hitMaxMass = 50f;
+    [Tooltip("Найнижчий тон (важкі уламки)")]
+    [Range(0.1f, 3f)] public float hitMinPitch = 0.9f;
+    [Tooltip("Найвищий тон (легкі уламки)")]
+    [Range(0.1f, 3f)] public float hitMaxPitch = 1.1f;
+    [Tooltip("Випадковий розкид тону")]
+    [Range(0f, 0.3f)] public float hitPitchRandom = 0.03f;
 
     [Header("Вибух (R)")]
     public AudioClip[] blastClips;
@@ -79,6 +86,12 @@ public class SoundManager : MonoBehaviour
 
         blastSource = CreateSource("SFX_Blast", false);
         tierSource = CreateSource("SFX_TierUp", false);
+    }
+
+    // не даємо максимуму стати меншим за мінімум
+    void OnValidate()
+    {
+        hitMaxPitch = Mathf.Max(hitMinPitch, hitMaxPitch);
     }
 
     void OnDestroy()
@@ -165,7 +178,7 @@ public class SoundManager : MonoBehaviour
     {
         if (Time.unscaledTime - lastDebris < debrisMinInterval) return;
         lastDebris = Time.unscaledTime;
-        PlayRandom(debrisClips, debrisVolume, 0.2f, pos);
+        PlayRandom(debrisClips, debrisVolume, debrisPitchRandom, pos);
     }
 
     // 2D і на власному джерелі, щоб вибух було чути завжди і ніхто його не обривав.
@@ -212,11 +225,14 @@ public class SoundManager : MonoBehaviour
 
         lastHit = Time.unscaledTime;
 
-        // важчий об'єкт звучить нижче
+        // важчий об'єкт звучить нижче, тон не виходить за задані межі
         float m = Mathf.Sqrt(Mathf.InverseLerp(0.02f, hitMaxMass, mass));
-        float pitch = Mathf.Lerp(1.4f, 0.65f, m);
+        float pitch = Mathf.Lerp(hitMaxPitch, hitMinPitch, m)
+                      + Random.Range(-hitPitchRandom, hitPitchRandom);
+        pitch = Mathf.Clamp(pitch, hitMinPitch, hitMaxPitch);
 
-        PlayRandom(hitClips, hitVolume * Mathf.Lerp(0.4f, 1f, t), 0.12f, pos, pitch);
+        // розкид уже врахований, тому передаємо 0
+        PlayRandom(hitClips, hitVolume * Mathf.Lerp(0.4f, 1f, t), 0f, pos, pitch);
         return true;
     }
 }
