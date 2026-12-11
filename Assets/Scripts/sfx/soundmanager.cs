@@ -1,5 +1,6 @@
 using UnityEngine;
 
+
 public class SoundManager : MonoBehaviour
 {
     public static SoundManager Instance { get; private set; }
@@ -35,6 +36,7 @@ public class SoundManager : MonoBehaviour
     [Header("Перехід між рівнями")]
     public AudioClip tierUpClip;
     [Range(0f, 1f)] public float tierUpVolume = 1f;
+
 
     AudioSource[] pool;
     int next;
