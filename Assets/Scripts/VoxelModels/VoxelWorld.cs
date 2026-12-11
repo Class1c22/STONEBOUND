@@ -742,10 +742,33 @@ public class VoxelWorld : MonoBehaviour
             d = cube.AddComponent<Rigidbody>();
             d.mass = 0.05f;
             cube.AddComponent<Absorbable>().volume = Mathf.Pow(voxelSize * debrisScale, 3);
+            cube.AddComponent<DebrisHitSound>();   // звук падіння уламка (клас нижче, у цьому ж файлі)
             debrisPool[debrisIndex] = d;
         }
         debrisIndex = (debrisIndex + 1) % debrisPool.Length;   // найстаріший уламок використовується повторно
         return d;
+    }
+
+    // Звук падіння уламка. Вкладений клас, окремого файлу не потрібно.
+    // Грає тільки при ударі об світ (чанки без Rigidbody): уламок об уламок, шматок чи камінь мовчить.
+    class DebrisHitSound : MonoBehaviour
+    {
+        Rigidbody body;
+        float nextAllowed;
+
+        void Awake() { body = GetComponent<Rigidbody>(); }
+
+        void OnCollisionEnter(Collision c)
+        {
+            if (SoundManager.Instance == null || Time.time < nextAllowed) return;
+            if (c.rigidbody != null) return;
+
+            ContactPoint cp = c.GetContact(0);
+            float impact = Mathf.Abs(Vector3.Dot(c.relativeVelocity, cp.normal));
+
+            if (SoundManager.Instance.PlayHit(cp.point, impact, body.mass))
+                nextAllowed = Time.time + 0.2f;   // один уламок не спамить, коли підстрибує
+        }
     }
 
     // ---------- імпорт .vox ----------

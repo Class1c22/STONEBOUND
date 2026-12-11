@@ -1,13 +1,19 @@
 using UnityEngine;
-
+using UnityEngine.Audio;
 
 public class SoundManager : MonoBehaviour
 {
     public static SoundManager Instance { get; private set; }
 
     [Header("Пул")]
-    public int poolSize = 16;
+    public int poolSize = 24;
     [Range(0f, 1f)] public float sfxVolume = 1f;
+    [Tooltip("Необов'язково: група AudioMixer для всіх звуків")]
+    public AudioMixerGroup sfxGroup;
+
+    [Header("3D налаштування")]
+    public float minDistance = 5f;
+    public float maxDistance = 120f;
 
     [Header("Руйнування кубиків")]
     public AudioClip[] breakClips;
@@ -19,6 +25,18 @@ public class SoundManager : MonoBehaviour
     public AudioClip[] debrisClips;
     [Range(0f, 1f)] public float debrisVolume = 0.3f;
     public float debrisMinInterval = 0.06f;
+
+    [Header("Падіння уламків / шматків")]
+    public AudioClip[] hitClips;
+    [Range(0f, 1f)] public float hitVolume = 0.4f;
+    [Tooltip("Нижче цієї швидкості удару звуку немає")]
+    public float hitMinImpact = 2f;
+    [Tooltip("На цій швидкості гучність максимальна")]
+    public float hitMaxImpact = 15f;
+    [Tooltip("Глобальний тротлінг, секунд")]
+    public float hitMinInterval = 0.03f;
+    [Tooltip("Маса, на якій тон найнижчий")]
+    public float hitMaxMass = 50f;
 
     [Header("Вибух (R)")]
     public AudioClip[] blastClips;
@@ -32,15 +50,18 @@ public class SoundManager : MonoBehaviour
     [Header("Камінь")]
     public AudioClip[] landClips;
     [Range(0f, 1f)] public float landVolume = 0.8f;
+    [Tooltip("Нижче цієї швидкості приземлення звуку немає")]
+    public float landMinSpeed = 1f;
 
     [Header("Перехід між рівнями")]
     public AudioClip tierUpClip;
     [Range(0f, 1f)] public float tierUpVolume = 1f;
 
-
     AudioSource[] pool;
+    AudioSource blastSource;   // окреме джерело: вибух ніхто не обірве
+    AudioSource tierSource;    // окреме джерело: tierUp ніхто не обірве
     int next;
-    float lastBreak, lastDebris, lastPop;
+    float lastBreak, lastDebris, lastPop, lastHit;
 
     void Awake()
     {
@@ -52,15 +73,12 @@ public class SoundManager : MonoBehaviour
         Instance = this;
         DontDestroyOnLoad(gameObject);
 
-        pool = new AudioSource[poolSize];
-        for (int i = 0; i < poolSize; i++)
-        {
-            var go = new GameObject("SFX_" + i);
-            go.transform.SetParent(transform);
-            var s = go.AddComponent<AudioSource>();
-            s.playOnAwake = false;
-            pool[i] = s;
-        }
+        pool = new AudioSource[Mathf.Max(1, poolSize)];
+        for (int i = 0; i < pool.Length; i++)
+            pool[i] = CreateSource("SFX_" + i, true);
+
+        blastSource = CreateSource("SFX_Blast", false);
+        tierSource = CreateSource("SFX_TierUp", false);
     }
 
     void OnDestroy()
@@ -68,29 +86,57 @@ public class SoundManager : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
+    AudioSource CreateSource(string sourceName, bool spatial)
+    {
+        var go = new GameObject(sourceName);
+        go.transform.SetParent(transform);
+        var s = go.AddComponent<AudioSource>();
+        s.playOnAwake = false;
+        s.loop = false;
+        s.outputAudioMixerGroup = sfxGroup;
+
+        // 3D параметри задаються один раз
+        s.minDistance = minDistance;
+        s.maxDistance = maxDistance;
+        s.rolloffMode = AudioRolloffMode.Linear;
+        s.spatialBlend = spatial ? 1f : 0f;
+        return s;
+    }
+
+    // Спочатку шукаємо вільне джерело, і лише якщо всі зайняті, перебиваємо за колом
+    AudioSource GetSource()
+    {
+        for (int i = 0; i < pool.Length; i++)
+        {
+            int idx = (next + i) % pool.Length;
+            if (!pool[idx].isPlaying)
+            {
+                next = (idx + 1) % pool.Length;
+                return pool[idx];
+            }
+        }
+        AudioSource s = pool[next];
+        next = (next + 1) % pool.Length;
+        return s;
+    }
+
     // ---------- загальні ----------
 
     // pos = null → 2D звук (однаково чутно всюди)
-    public void Play(AudioClip clip, float volume = 1f, float pitchRandom = 0.1f, Vector3? pos = null)
+    public void Play(AudioClip clip, float volume = 1f, float pitchRandom = 0.1f,
+                     Vector3? pos = null, float pitch = 1f)
     {
         if (clip == null) return;
 
-        AudioSource s = pool[next];
-        next = (next + 1) % pool.Length;
-
-        s.Stop();
+        AudioSource s = GetSource();
         s.clip = clip;
         s.volume = Mathf.Clamp01(volume * sfxVolume);
-        s.pitch = 1f + Random.Range(-pitchRandom, pitchRandom);
-        s.loop = false;
+        s.pitch = pitch + Random.Range(-pitchRandom, pitchRandom);
 
         if (pos.HasValue)
         {
             s.transform.position = pos.Value;
             s.spatialBlend = 1f;
-            s.minDistance = 5f;
-            s.maxDistance = 120f;
-            s.rolloffMode = AudioRolloffMode.Linear;
         }
         else
         {
@@ -99,10 +145,11 @@ public class SoundManager : MonoBehaviour
         s.Play();
     }
 
-    public void PlayRandom(AudioClip[] clips, float volume = 1f, float pitchRandom = 0.1f, Vector3? pos = null)
+    public void PlayRandom(AudioClip[] clips, float volume = 1f, float pitchRandom = 0.1f,
+                           Vector3? pos = null, float pitch = 1f)
     {
         if (clips == null || clips.Length == 0) return;
-        Play(clips[Random.Range(0, clips.Length)], volume, pitchRandom, pos);
+        Play(clips[Random.Range(0, clips.Length)], volume, pitchRandom, pos, pitch);
     }
 
     // ---------- готові виклики ----------
@@ -121,9 +168,14 @@ public class SoundManager : MonoBehaviour
         PlayRandom(debrisClips, debrisVolume, 0.2f, pos);
     }
 
-    public void PlayBlast(Vector3 pos)
+    // 2D і на власному джерелі, щоб вибух було чути завжди і ніхто його не обривав.
+    // pos лишено для сумісності з наявними викликами
+    public void PlayBlast(Vector3 pos = default)
     {
-        PlayRandom(blastClips, blastVolume, 0.05f);   // 2D, щоб вибух було чути завжди
+        if (blastClips == null || blastClips.Length == 0) return;
+        var clip = blastClips[Random.Range(0, blastClips.Length)];
+        blastSource.pitch = 1f + Random.Range(-0.05f, 0.05f);
+        blastSource.PlayOneShot(clip, Mathf.Clamp01(blastVolume * sfxVolume));
     }
 
     public void PlayAbsorbPop()
@@ -135,12 +187,36 @@ public class SoundManager : MonoBehaviour
 
     public void PlayLand(float impactSpeed = 10f)
     {
+        if (impactSpeed < landMinSpeed) return;
         float v = Mathf.Clamp01(impactSpeed / 15f) * landVolume;
         PlayRandom(landClips, v, 0.1f);
     }
 
     public void PlayTierUp()
     {
-        Play(tierUpClip, tierUpVolume, 0f);
+        if (tierUpClip == null) return;
+        tierSource.pitch = 1f;
+        tierSource.PlayOneShot(tierUpClip, Mathf.Clamp01(tierUpVolume * sfxVolume));
+    }
+
+    // Падіння уламка чи шматка. Повертає true, якщо звук справді зіграв
+    public bool PlayHit(Vector3 pos, float impact, float mass)
+    {
+        if (impact < hitMinImpact) return false;
+        if (Time.unscaledTime - lastHit < hitMinInterval) return false;
+
+        float t = Mathf.InverseLerp(hitMinImpact, hitMaxImpact, impact);
+
+        // слабкі удари грають не завжди, сильні майже завжди
+        if (Random.value > Mathf.Lerp(0.3f, 1f, t)) return false;
+
+        lastHit = Time.unscaledTime;
+
+        // важчий об'єкт звучить нижче
+        float m = Mathf.Sqrt(Mathf.InverseLerp(0.02f, hitMaxMass, mass));
+        float pitch = Mathf.Lerp(1.4f, 0.65f, m);
+
+        PlayRandom(hitClips, hitVolume * Mathf.Lerp(0.4f, 1f, t), 0.12f, pos, pitch);
+        return true;
     }
 }

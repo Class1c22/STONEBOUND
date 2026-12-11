@@ -13,6 +13,7 @@ public class VoxelPiece : MonoBehaviour
     MeshCollider meshCollider;
     Mesh mesh;
     float immuneUntil;
+    float nextHitSound;                     // пауза між звуками падіння цього шматка
 
     readonly List<VoxelWorld.RemovedVoxel> removed = new List<VoxelWorld.RemovedVoxel>();
 
@@ -122,13 +123,24 @@ public class VoxelPiece : MonoBehaviour
 
     void OnCollisionEnter(Collision c)
     {
-        if (voxels == null || Time.time < immuneUntil) return;
-        if (c.rigidbody != null && c.rigidbody.mass < 1f) return;   // дрібні уламки шматки не ламають
+        if (voxels == null) return;
 
         ContactPoint cp = c.GetContact(0);
 
         // тільки швидкість удару по нормалі: ковзання чи легке торкання шматок не ламає
         float impact = Mathf.Abs(Vector3.Dot(c.relativeVelocity, cp.normal));
+
+        // звук падіння: тільки удари об світ (чанки без Rigidbody), не об уламки й не об камінь.
+        // Робиться до перевірок на immune та поріг руйнування, бо гупнути шматок може і без поломки
+        if (c.rigidbody == null && Time.time >= nextHitSound && SoundManager.Instance != null)
+        {
+            if (SoundManager.Instance.PlayHit(cp.point, impact, rb.mass))
+                nextHitSound = Time.time + 0.2f;
+        }
+
+        if (Time.time < immuneUntil) return;
+        if (c.rigidbody != null && c.rigidbody.mass < 1f) return;   // дрібні уламки шматки не ламають
+
         if (impact < world.pieceBreakSpeed) return;
         immuneUntil = Time.time + 0.1f;
 

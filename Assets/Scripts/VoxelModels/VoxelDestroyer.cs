@@ -211,6 +211,7 @@ public class VoxelDestroyer : MonoBehaviour
 
         rb.linearVelocity = lastVelocity * speedKeep;   // камінь пробиває, а не зупиняється
 
-        world.SpawnDebris(removed, center, lastVelocity);   // кількість уламків обмежує VoxelWorld (Max Debris Per Hit)
+        world.SpawnDebris(removed, center, lastVelocity);
+           // кількість уламків обмежує VoxelWorld (Max Debris Per Hit)
     }
 }
