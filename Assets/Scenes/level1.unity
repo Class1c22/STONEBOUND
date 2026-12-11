@@ -11752,24 +11752,39 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SoundManager
   poolSize: 16
   sfxVolume: 1
+  sfxGroup: {fileID: 0}
+  minDistance: 5
+  maxDistance: 120
   breakClips:
   - {fileID: 8300000, guid: 44a91aab741174a47a2086510260c26c, type: 3}
   breakVolume: 0.6
   breakMinInterval: 0.04
   debrisClips:
   - {fileID: 8300000, guid: 659f6fed7f47cae41b967271df127eca, type: 3}
-  debrisVolume: 0.3
+  debrisVolume: 0.295
   debrisMinInterval: 0.06
+  debrisPitchRandom: 0.05
+  hitClips:
+  - {fileID: 8300000, guid: be58d861c50f3f4499c7f57564a2ca4c, type: 3}
+  hitVolume: 0.116
+  hitMinImpact: 2
+  hitMaxImpact: 15
+  hitMinInterval: 0.03
+  hitMaxMass: 17.4
+  hitMinPitch: 1.08
+  hitMaxPitch: 2.05
+  hitPitchRandom: 0.156
   blastClips:
   - {fileID: 8300000, guid: 61e7bdc78ba7c5c42b5e5258188192fb, type: 3}
   blastVolume: 1
   absorbPopClips:
   - {fileID: 8300000, guid: a3be8dc255d78484da307b120d801c67, type: 3}
-  absorbPopVolume: 0.35
+  absorbPopVolume: 0.374
   absorbPopMinInterval: 0.05
   landClips:
   - {fileID: 8300000, guid: 1375d9e2adfad0a4f9ab6c1514aae3e4, type: 3}
   landVolume: 0.8
+  landMinSpeed: 1
   tierUpClip: {fileID: 8300000, guid: d61e18433823f604784da9897c893f1a, type: 3}
   tierUpVolume: 1
 --- !u!114 &1363432276
@@ -12849,6 +12864,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8c1c09ebe82f0db4d91254dc0f1bd860, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2032603344}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8c1c09ebe82f0db4d91254dc0f1bd860, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2032603345}
   m_SourcePrefab: {fileID: 100100000, guid: 8c1c09ebe82f0db4d91254dc0f1bd860, type: 3}
 --- !u!4 &1961571802 stripped
 Transform:
@@ -12965,6 +12983,7 @@ MonoBehaviour:
   windPush: 6
   windSpeedEffect: 0.35
   windSizeFalloff: 0.7
+  hitSoundCooldown: 0.15
 --- !u!135 &2032603334
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -13161,11 +13180,11 @@ MonoBehaviour:
   autoDelay: 0.5
   debugKey: 28
   windSource: {fileID: 2032603343}
-  windClip: {fileID: 0}
+  windClip: {fileID: 8300000, guid: a3be8dc255d78484da307b120d801c67, type: 3}
   windMinSpeed: 2
   windMaxSpeed: 30
   windCurve: 1.5
-  windMaxVolume: 1
+  windMaxVolume: 0.105
   windMinPitch: 0.7
   windMaxPitch: 1.5
   windSmooth: 6
@@ -13361,13 +13380,30 @@ MonoBehaviour:
   startSource: {fileID: 2032603343}
   loopSource: {fileID: 2032603343}
   startClip: {fileID: 8300000, guid: 238e42fdd04a1914fa0f559c36970fc9, type: 3}
-  loopClip: {fileID: 8300000, guid: aa87db976c0256648a990cd7d076dda9, type: 3}
+  loopClip: {fileID: 0}
   absorbKey: 19
   minPitch: 0.8
   maxPitch: 1.5
   pitchRiseSpeed: 0.5
-  maxVolume: 0.8
+  maxVolume: 0.153
   fadeSpeed: 4
+--- !u!114 &2032603345
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2032603331}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f8201600d3d1ba489777138fe143f3d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RockWindSound
+  windClip: {fileID: 8300000, guid: c55878b8624b88f4f90ad4ec9578a17a, type: 3}
+  minSpeed: 2
+  maxSpeed: 30
+  maxVolume: 0.4
+  smooth: 6
 --- !u!1 &2062106606
 GameObject:
   m_ObjectHideFlags: 0
