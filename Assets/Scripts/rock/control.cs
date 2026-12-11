@@ -34,10 +34,15 @@ public class RockController : MonoBehaviour
     [Tooltip("Чим більший камінь, тим слабше його зносить: сила ділиться на (розмір ^ це число)")]
     public float windSizeFalloff = 0.7f;
 
+    [Header("Звук удару")]
+    [Tooltip("Мінімальна пауза між ударами, секунд")]
+    public float hitSoundCooldown = 0.15f;
+
     Rigidbody rb;
     SphereCollider col;
     RockAbsorber absorber;   // необов'язково: стадія збільшує швидкість і силу
     bool jumpRequested;
+    float lastHitSound;
 
     void Awake()
     {
@@ -134,6 +139,27 @@ public class RockController : MonoBehaviour
             rb.AddForce(Vector3.up * jumpSpeed, ForceMode.VelocityChange);
 
         jumpRequested = false;
+    }
+
+    void OnCollisionEnter(Collision collision)
+    {
+        SoundManager sm = SoundManager.Instance;
+        if (sm == null || collision.contactCount == 0) return;
+        if (Time.time - lastHitSound < hitSoundCooldown) return;
+
+        // дрібні уламки не вважаємо ударом каменя
+        if (collision.rigidbody != null && collision.rigidbody.mass < rb.mass * 0.1f) return;
+
+        // сила удару саме в поверхню, щоб звичайне кочення не звучало
+        ContactPoint contact = collision.GetContact(0);
+        float impact = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal));
+        if (impact < sm.hitMinImpact) return;
+
+        lastHitSound = Time.time;
+        float t = Mathf.InverseLerp(sm.hitMinImpact, sm.hitMaxImpact, impact);
+        float pitch = Random.Range(sm.hitMinPitch, sm.hitMaxPitch);
+
+        sm.PlayRandom(sm.hitClips, sm.hitVolume * Mathf.Lerp(0.4f, 1f, t), 0f, contact.point, pitch);
     }
 
     bool IsGrounded()
