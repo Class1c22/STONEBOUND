@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // Нескінченне море з хвилями замість землі. Заміна FloorGenerator.
@@ -68,6 +69,10 @@ public class SeaGroundGenerator : MonoBehaviour
     [Header("Фізика дна")]
     [Range(0f, 2f)] public float friction = 0.6f;
     [Range(0f, 1f)] public float bounciness = 0f;
+
+    [Header("Звук")]
+    [Tooltip("Вага, з якої сплеск вважається великим (камінь завжди великий)")]
+    public float bigSplashMass = 10f;
 
     [Header("Зв'язки")]
     public RockAbsorber rock;
@@ -148,6 +153,16 @@ public class SeaGroundGenerator : MonoBehaviour
             frictionCombine = PhysicsMaterialCombine.Average,
             bounceCombine = PhysicsMaterialCombine.Minimum
         };
+
+        // зона сплесків: тригер від поверхні води вниз. Шар Ignore Raycast, щоб не заважав променям
+        const float zoneDepth = 6f;
+        var zone = new GameObject("SplashZone") { layer = 2 };
+        zone.transform.SetParent(go.transform, false);
+        zone.transform.localPosition = new Vector3(0f, farPlaneDrop - zoneDepth * 0.5f, 0f);
+        var trigger = zone.AddComponent<BoxCollider>();
+        trigger.isTrigger = true;
+        trigger.size = new Vector3(size, zoneDepth, size);
+        zone.AddComponent<WaterSplashZone>().bigMass = bigSplashMass;
 
         // 3) хвиляста вода (окремий об'єкт без батька, щоб координати збігались зі світовими)
         var wgo = new GameObject("SeaWater");
@@ -273,5 +288,29 @@ public class SeaGroundGenerator : MonoBehaviour
         float x = Mathf.Round(focus.x / tileSize) * tileSize;
         float z = Mathf.Round(focus.z / tileSize) * tileSize;
         floor.position = new Vector3(x, transform.position.y + levelOffset - farPlaneDrop, z);
+    }
+}
+
+// Додається до зони сплесків автоматично: все з Rigidbody, що влітає у воду, хлюпає
+public class WaterSplashZone : MonoBehaviour
+{
+    [HideInInspector] public float bigMass = 10f;
+
+    // одне тіло (камінь із купою колайдерів) не хлюпає кілька разів поспіль
+    readonly Dictionary<Rigidbody, float> lastSplash = new Dictionary<Rigidbody, float>();
+
+    void OnTriggerEnter(Collider other)
+    {
+        var body = other.attachedRigidbody;
+        if (body == null || SoundManager.Instance == null) return;
+        if (Time.timeSinceLevelLoad < 0.5f) return;   // те, що вже лежало у воді на старті
+        if (lastSplash.TryGetValue(body, out float t) && Time.time - t < 0.5f) return;
+
+        float impact = Mathf.Abs(body.linearVelocity.y);
+        if (impact < SoundManager.Instance.splashMinImpact) return;
+        lastSplash[body] = Time.time;
+
+        bool big = body.mass >= bigMass || body.GetComponent<RockAbsorber>() != null;
+        SoundManager.Instance.PlaySplash(other.bounds.center, impact, big);
     }
 }

@@ -69,6 +69,15 @@ public class SoundManager : MonoBehaviour
     [Tooltip("Мінімальна пауза між клацами, секунд")]
     public float barMinInterval = 0.035f;
 
+    [Header("Вода")]
+    public AudioClip[] splashClips;
+    public AudioClip[] bigSplashClips;
+    [Range(0f, 1f)] public float splashVolume = 0.7f;
+    [Tooltip("Нижче цієї швидкості входу у воду сплеску немає")]
+    public float splashMinImpact = 1.5f;
+    [Tooltip("Мінімальна пауза між малими сплесками, секунд")]
+    public float splashMinInterval = 0.06f;
+
     [Header("Камінь")]
     public AudioClip[] landClips;
     [Range(0f, 1f)] public float landVolume = 0.8f;
@@ -83,7 +92,7 @@ public class SoundManager : MonoBehaviour
     AudioSource tierSource;    // окреме джерело: tierUp ніхто не обірве
     AudioSource orbitSource;   // окреме джерело: звук кружляння ніхто не обірве
     int next;
-    float lastBreak, lastDebris, lastPop, lastHit, lastBar;
+    float lastBreak, lastDebris, lastPop, lastHit, lastBar, lastSplash;
 
     void Awake()
     {
@@ -218,6 +227,22 @@ public class SoundManager : MonoBehaviour
         lastBar = Time.unscaledTime;
         float pitch = Mathf.Lerp(barMinPitch, barMaxPitch, Mathf.Clamp01(fill));
         Play(barPixelClip, barPixelVolume, barPitchRandom, null, pitch);
+    }
+
+    // big: камінь або важкий шматок
+    public void PlaySplash(Vector3 pos, float impact, bool big)
+    {
+        if (impact < splashMinImpact) return;
+        float v = splashVolume * Mathf.Lerp(0.35f, 1f, Mathf.InverseLerp(splashMinImpact, 15f, impact));
+
+        if (big)
+        {
+            PlayRandom(bigSplashClips, v, 0.08f);   // 2D: великий сплеск чути завжди
+            return;
+        }
+        if (Time.unscaledTime - lastSplash < splashMinInterval) return;
+        lastSplash = Time.unscaledTime;
+        PlayRandom(splashClips, v, 0.25f, pos);
     }
 
     public void PlayAbsorbPop()
