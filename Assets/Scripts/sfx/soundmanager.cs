@@ -69,6 +69,14 @@ public class SoundManager : MonoBehaviour
     [Tooltip("Мінімальна пауза між клацами, секунд")]
     public float barMinInterval = 0.035f;
 
+    [Header("Космос: прогрес-бар убуває")]
+    public AudioClip barDrainClip;
+    [Range(0f, 1f)] public float barDrainVolume = 0.5f;
+    [Tooltip("Мінімальна пауза між звуками, секунд")]
+    public float barDrainMinInterval = 0.07f;
+    [Tooltip("Випадковий розкид тону")]
+    [Range(0f, 0.6f)] public float barDrainPitchRandom = 0.3f;
+
     [Header("Вода")]
     public AudioClip[] splashClips;
     public AudioClip[] bigSplashClips;
@@ -92,7 +100,7 @@ public class SoundManager : MonoBehaviour
     AudioSource tierSource;    // окреме джерело: tierUp ніхто не обірве
     AudioSource orbitSource;   // окреме джерело: звук кружляння ніхто не обірве
     int next;
-    float lastBreak, lastDebris, lastPop, lastHit, lastBar, lastSplash;
+    float lastBreak, lastDebris, lastPop, lastHit, lastBar, lastSplash, lastDrain;
 
     void Awake()
     {
@@ -243,6 +251,14 @@ public class SoundManager : MonoBehaviour
         if (Time.unscaledTime - lastSplash < splashMinInterval) return;
         lastSplash = Time.unscaledTime;
         PlayRandom(splashClips, v, 0.25f, pos);
+    }
+
+    // fill: скільки лишилось у барі (0..1). Тон випадковий, і що менше лишилось, то він нижчий
+    public void PlayBarDrain(float fill)
+    {
+        if (Time.unscaledTime - lastDrain < barDrainMinInterval) return;
+        lastDrain = Time.unscaledTime;
+        Play(barDrainClip, barDrainVolume, barDrainPitchRandom, null, Mathf.Lerp(0.85f, 1.2f, Mathf.Clamp01(fill)));
     }
 
     public void PlayAbsorbPop()

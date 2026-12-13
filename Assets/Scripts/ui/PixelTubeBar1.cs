@@ -446,6 +446,9 @@ public class PixelTubeBar : MonoBehaviour
             }
 
             // прогрес впав (R або руйнування кори): знімаємо верхні пікселі
+            // рівень-планета: окремий звук, коли бар убуває
+            if (planet != null && placed > wanted && SoundManager.Instance != null)
+                SoundManager.Instance.PlayBarDrain((float)wanted / cells);
             while (placed > wanted) RemoveTop();
 
             // прогрес виріс: по одному пікселю з паузою; чим більше відставання, тим швидше
