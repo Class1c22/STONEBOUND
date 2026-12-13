@@ -1,10 +1,12 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 // Повісь на камінь (разом з RockAbsorber). Кнопка R: камінь віддає частину того, що з'їв.
-// Він меншає, а відповідна частка шматків з поверхні розлітається в усі боки
-// і ламає воксельний світ (кожен шматок при ударі вибиває кулю вокселів, як і сам камінь).
+// Він меншає, а відповідна частка шматків з поверхні спочатку крутиться навколо нього,
+// а потім розлітається в усі боки і ламає воксельний світ
+// (кожен шматок при ударі вибиває кулю вокселів, як і сам камінь).
 [RequireComponent(typeof(Rigidbody), typeof(RockAbsorber))]
 public class RockBlast : MonoBehaviour
 {
@@ -25,6 +27,18 @@ public class RockBlast : MonoBehaviour
     public float pieceLifetime = 12f;
     [Tooltip("Скільки секунд шматок не можна знову всмоктати (щоб не влетів назад одразу)")]
     public float pickupDelay = 1.5f;
+
+    [Header("Кружляння перед вибухом")]
+    [Tooltip("Скільки секунд шматки крутяться навколо каменя")]
+    [Range(0.1f, 1.5f)] public float orbitDuration = 1.5f;
+    [Tooltip("Скільки обертів зробить шматок за цей час")]
+    public float orbitTurns = 2f;
+    [Tooltip("У скільки разів шматки відсуваються від центру під час кружляння")]
+    public float orbitRadiusMultiplier = 1.4f;
+    [Tooltip("Додатковий відступ орбіти в метрах")]
+    public float orbitExtraRadius = 0.6f;
+    [Tooltip("Наскільки напрямок вильоту зберігає закрутку (0 = строго від центру)")]
+    [Range(0f, 1f)] public float swirlKeep = 0.5f;
 
     [Header("Руйнування шматками")]
     [Tooltip("Якщо порожньо, береться з VoxelDestroyer на цьому ж камені")]
@@ -54,6 +68,15 @@ public class RockBlast : MonoBehaviour
         }
     }
     public bool IsReady => Time.time >= nextTime;
+
+    // стан одного шматка, поки він кружляє
+    struct Orbiter
+    {
+        public Transform piece;
+        public Vector3 startDir;
+        public float startDistance;
+        public Vector3 axis;
+    }
 
     Rigidbody rb;
     RockAbsorber absorber;
@@ -101,22 +124,85 @@ public class RockBlast : MonoBehaviour
         if (!absorber.ShedFraction(shedFraction, released)) return false;   // нічого віддавати: кулдаун не запускається
         nextTime = Time.time + cooldown;
 
+        var orbiters = new List<Orbiter>(released.Count);
         foreach (Transform t in released)
-            if (t != null) Launch(t, center);
+            if (t != null) orbiters.Add(PrepareOrbit(t, center));
         released.Clear();
+
+        StartCoroutine(OrbitThenLaunch(orbiters));
 
         Blasted?.Invoke();
         return true;
     }
 
-    void Launch(Transform t, Vector3 center)
+    Orbiter PrepareOrbit(Transform t, Vector3 center)
     {
         t.SetParent(null, true);
 
-        // напрямок: від центру каменя + випадковий розкид + трохи вгору
+        // поки кружляє, камінь не може його знову всмоктати
+        var absorbable = t.GetComponent<Absorbable>();
+        if (absorbable != null) absorbable.attached = true;
+
+        Vector3 offset = t.position - center;
+        float distance = offset.magnitude;
+        Vector3 dir = distance > 1e-3f ? offset / distance : Random.onUnitSphere;
+
+        // вісь перпендикулярна до напрямку на шматок і якомога ближча до вертикалі
+        Vector3 axis = Vector3.ProjectOnPlane(Vector3.up, dir);
+        if (axis.sqrMagnitude < 1e-4f) axis = Vector3.ProjectOnPlane(Vector3.right, dir);
+
+        return new Orbiter { piece = t, startDir = dir, startDistance = distance, axis = axis.normalized };
+    }
+
+    IEnumerator OrbitThenLaunch(List<Orbiter> orbiters)
+    {
+        float duration = Mathf.Min(orbitDuration, 1.5f);
+        float elapsed = 0f;
+
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+            float k = Mathf.Clamp01(elapsed / duration);
+
+            // закрутка прискорюється перед вибухом
+            float angle = orbitTurns * 360f * (0.4f * k + 0.6f * k * k);
+            // за першу третину часу шматки плавно виходять на орбіту
+            float spread = Mathf.SmoothStep(0f, 1f, k * 3f);
+            Vector3 center = absorber.WorldCenter;   // камінь котиться, орбіта їде за ним
+
+            foreach (Orbiter o in orbiters)
+            {
+                if (o.piece == null) continue;
+
+                float target = o.startDistance * orbitRadiusMultiplier + orbitExtraRadius;
+                float distance = Mathf.Lerp(o.startDistance, target, spread);
+                Vector3 dir = Quaternion.AngleAxis(angle, o.axis) * o.startDir;
+
+                // не даємо шматку зайти всередину стіни чи підлоги
+                if (world != null
+                    && Physics.Raycast(center, dir, out RaycastHit hit, distance, ~0, QueryTriggerInteraction.Ignore)
+                    && hit.collider.GetComponentInParent<VoxelWorld>() == world)
+                    distance = Mathf.Max(0f, hit.distance - 0.1f);
+
+                o.piece.position = center + dir * distance;
+                o.piece.Rotate(o.axis, 540f * Time.deltaTime, Space.World);
+            }
+
+            yield return null;
+        }
+
+        Vector3 launchCenter = absorber.WorldCenter;
+        foreach (Orbiter o in orbiters)
+            if (o.piece != null) Launch(o.piece, launchCenter, o.axis);
+    }
+
+    void Launch(Transform t, Vector3 center, Vector3 orbitAxis)
+    {
+        // напрямок: від центру каменя + закрутка + випадковий розкид + трохи вгору
         Vector3 dir = t.position - center;
         dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Random.onUnitSphere;
-        dir = (dir + Random.onUnitSphere * scatter + Vector3.up * upBias).normalized;
+        Vector3 tangent = Vector3.Cross(orbitAxis, dir).normalized;
+        dir = (dir + tangent * swirlKeep + Random.onUnitSphere * scatter + Vector3.up * upBias).normalized;
 
         // колайдер по межах моделі шматка
         var box = t.gameObject.AddComponent<BoxCollider>();
