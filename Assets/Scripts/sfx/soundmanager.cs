@@ -57,6 +57,18 @@ public class SoundManager : MonoBehaviour
     [Range(0f, 1f)] public float absorbPopVolume = 0.35f;
     public float absorbPopMinInterval = 0.05f;
 
+    [Header("Прогрес-бар: піксель упав")]
+    public AudioClip barPixelClip;
+    [Range(0f, 1f)] public float barPixelVolume = 0.35f;
+    [Tooltip("Тон на дні трубки")]
+    [Range(0.1f, 3f)] public float barMinPitch = 0.8f;
+    [Tooltip("Тон на самому верху")]
+    [Range(0.1f, 3f)] public float barMaxPitch = 1.8f;
+    [Tooltip("Випадковий розкид тону")]
+    [Range(0f, 0.3f)] public float barPitchRandom = 0.08f;
+    [Tooltip("Мінімальна пауза між клацами, секунд")]
+    public float barMinInterval = 0.035f;
+
     [Header("Камінь")]
     public AudioClip[] landClips;
     [Range(0f, 1f)] public float landVolume = 0.8f;
@@ -71,7 +83,7 @@ public class SoundManager : MonoBehaviour
     AudioSource tierSource;    // окреме джерело: tierUp ніхто не обірве
     AudioSource orbitSource;   // окреме джерело: звук кружляння ніхто не обірве
     int next;
-    float lastBreak, lastDebris, lastPop, lastHit;
+    float lastBreak, lastDebris, lastPop, lastHit, lastBar;
 
     void Awake()
     {
@@ -197,6 +209,15 @@ public class SoundManager : MonoBehaviour
     public void PlayBlastReady()
     {
         Play(blastReadyClip, blastReadyVolume, 0f);
+    }
+
+    // fill: висота пікселя в трубці, 0 = дно, 1 = верх
+    public void PlayBarPixel(float fill)
+    {
+        if (Time.unscaledTime - lastBar < barMinInterval) return;
+        lastBar = Time.unscaledTime;
+        float pitch = Mathf.Lerp(barMinPitch, barMaxPitch, Mathf.Clamp01(fill));
+        Play(barPixelClip, barPixelVolume, barPitchRandom, null, pitch);
     }
 
     public void PlayAbsorbPop()

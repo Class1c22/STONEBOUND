@@ -755,6 +755,9 @@ public class PixelTubeBar : MonoBehaviour
                 p.y = p.targetY;
                 p.vy = 0f;
                 p.state = State.Landed;
+                // клац: чим вище ліг піксель, тим вищий тон
+                if (SoundManager.Instance != null)
+                    SoundManager.Instance.PlayBarPixel(p.targetY / Mathf.Max(1f, innerH));
             }
             else if (p.state == State.Draining && p.y < -size * 2f)
             {
