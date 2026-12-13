@@ -82,6 +82,7 @@ public class RockBlast : MonoBehaviour
     RockAbsorber absorber;
     Collider rockCollider;
     float nextTime;
+    bool readyPending;   // чекаємо кінця кулдауну, щоб просигналити
     readonly List<Transform> released = new List<Transform>();
 
     void Awake()
@@ -99,6 +100,13 @@ public class RockBlast : MonoBehaviour
 
     void Update()
     {
+        // кулдаун щойно скінчився: один раз граємо сигнал "R знову активна"
+        if (readyPending && IsReady)
+        {
+            readyPending = false;
+            if (SoundManager.Instance != null) SoundManager.Instance.PlayBlastReady();
+        }
+
         var kb = Keyboard.current;
         if (kb != null && kb.rKey.wasPressedThisFrame)
             TryBlast();
@@ -123,6 +131,7 @@ public class RockBlast : MonoBehaviour
 
         if (!absorber.ShedFraction(shedFraction, released)) return false;   // нічого віддавати: кулдаун не запускається
         nextTime = Time.time + cooldown;
+        readyPending = true;
 
         var orbiters = new List<Orbiter>(released.Count);
         foreach (Transform t in released)
@@ -158,6 +167,9 @@ public class RockBlast : MonoBehaviour
     {
         float duration = Mathf.Min(orbitDuration, 1.5f);
         float elapsed = 0f;
+
+        // один звук на всю анімацію, стартує разом із кружлянням
+        if (SoundManager.Instance != null) SoundManager.Instance.PlayOrbit();
 
         while (elapsed < duration)
         {

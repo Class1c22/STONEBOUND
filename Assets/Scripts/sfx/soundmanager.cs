@@ -46,8 +46,11 @@ public class SoundManager : MonoBehaviour
     [Range(0f, 0.3f)] public float hitPitchRandom = 0.03f;
 
     [Header("Вибух (R)")]
-    public AudioClip[] blastClips;
-    [Range(0f, 1f)] public float blastVolume = 1f;
+    public AudioClip orbitClip;
+    [Range(0f, 1f)] public float orbitVolume = 0.8f;
+    [Tooltip("Сигнал, що кулдаун скінчився і R знову активна")]
+    public AudioClip blastReadyClip;
+    [Range(0f, 1f)] public float blastReadyVolume = 0.6f;
 
     [Header("Всмоктування (E): один уламок")]
     public AudioClip[] absorbPopClips;
@@ -65,8 +68,8 @@ public class SoundManager : MonoBehaviour
     [Range(0f, 1f)] public float tierUpVolume = 1f;
 
     AudioSource[] pool;
-    AudioSource blastSource;   // окреме джерело: вибух ніхто не обірве
     AudioSource tierSource;    // окреме джерело: tierUp ніхто не обірве
+    AudioSource orbitSource;   // окреме джерело: звук кружляння ніхто не обірве
     int next;
     float lastBreak, lastDebris, lastPop, lastHit;
 
@@ -84,8 +87,8 @@ public class SoundManager : MonoBehaviour
         for (int i = 0; i < pool.Length; i++)
             pool[i] = CreateSource("SFX_" + i, true);
 
-        blastSource = CreateSource("SFX_Blast", false);
         tierSource = CreateSource("SFX_TierUp", false);
+        orbitSource = CreateSource("SFX_Orbit", false);
     }
 
     // не даємо максимуму стати меншим за мінімум
@@ -181,14 +184,19 @@ public class SoundManager : MonoBehaviour
         PlayRandom(debrisClips, debrisVolume, debrisPitchRandom, pos);
     }
 
-    // 2D і на власному джерелі, щоб вибух було чути завжди і ніхто його не обривав.
-    // pos лишено для сумісності з наявними викликами
-    public void PlayBlast(Vector3 pos = default)
+    // Порожній навмисно: звук вибуху тепер входить в orbitClip (див. PlayOrbit).
+    // Метод лишено, щоб наявні виклики не давали помилок компіляції
+    public void PlayBlast(Vector3 pos = default) { }
+
+    public void PlayOrbit()
     {
-        if (blastClips == null || blastClips.Length == 0) return;
-        var clip = blastClips[Random.Range(0, blastClips.Length)];
-        blastSource.pitch = 1f + Random.Range(-0.05f, 0.05f);
-        blastSource.PlayOneShot(clip, Mathf.Clamp01(blastVolume * sfxVolume));
+        if (orbitClip == null) return;
+        orbitSource.PlayOneShot(orbitClip, Mathf.Clamp01(orbitVolume * sfxVolume));
+    }
+
+    public void PlayBlastReady()
+    {
+        Play(blastReadyClip, blastReadyVolume, 0f);
     }
 
     public void PlayAbsorbPop()
