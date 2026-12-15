@@ -96,11 +96,30 @@ public class SoundManager : MonoBehaviour
     public AudioClip tierUpClip;
     [Range(0f, 1f)] public float tierUpVolume = 1f;
 
+    [Header("Вибух планети")]
+    [Tooltip("Головний звук вибуху планети (2D, чути однаково всюди)")]
+    public AudioClip planetExplosionClip;
+    [Range(0f, 1f)] public float planetExplosionVolume = 1f;
+    [Tooltip("Необов'язково: низький гул, що наздоганяє після вибуху")]
+    public AudioClip planetRumbleClip;
+    [Range(0f, 1f)] public float planetRumbleVolume = 0.7f;
+    [Tooltip("Затримка гулу після вибуху, секунд")]
+    public float planetRumbleDelay = 0.35f;
+
+    [Header("Згоряння шматків планети")]
+    public AudioClip[] chunkBurnClips;
+    [Range(0f, 1f)] public float chunkBurnVolume = 0.35f;
+    [Tooltip("Мінімальна пауза між звуками загоряння, секунд")]
+    public float chunkBurnMinInterval = 0.08f;
+    [Range(0f, 0.3f)] public float chunkBurnPitchRandom = 0.12f;
+
     AudioSource[] pool;
     AudioSource tierSource;    // окреме джерело: tierUp ніхто не обірве
     AudioSource orbitSource;   // окреме джерело: звук кружляння ніхто не обірве
+    AudioSource planetSource;  // окреме джерело: вибух планети ніхто не обірве
+    AudioSource rumbleSource;  // окреме джерело: гул після вибуху планети
     int next;
-    float lastBreak, lastDebris, lastPop, lastHit, lastBar, lastSplash, lastDrain;
+    float lastBreak, lastDebris, lastPop, lastHit, lastBar, lastSplash, lastDrain, lastChunkBurn;
 
     void Awake()
     {
@@ -118,6 +137,8 @@ public class SoundManager : MonoBehaviour
 
         tierSource = CreateSource("SFX_TierUp", false);
         orbitSource = CreateSource("SFX_Orbit", false);
+        planetSource = CreateSource("SFX_PlanetExplosion", false);
+        rumbleSource = CreateSource("SFX_PlanetRumble", false);
     }
 
     // не даємо максимуму стати меншим за мінімум
@@ -280,6 +301,33 @@ public class SoundManager : MonoBehaviour
         if (tierUpClip == null) return;
         tierSource.pitch = 1f;
         tierSource.PlayOneShot(tierUpClip, Mathf.Clamp01(tierUpVolume * sfxVolume));
+    }
+
+    // Вибух планети: головний удар (2D) + необов'язковий низький гул із затримкою
+    public void PlayPlanetExplosion()
+    {
+        if (planetExplosionClip != null)
+        {
+            planetSource.pitch = 1f;
+            planetSource.PlayOneShot(planetExplosionClip,
+                Mathf.Clamp01(planetExplosionVolume * sfxVolume));
+        }
+
+        if (planetRumbleClip != null)
+        {
+            rumbleSource.clip = planetRumbleClip;
+            rumbleSource.volume = Mathf.Clamp01(planetRumbleVolume * sfxVolume);
+            rumbleSource.pitch = 1f;
+            rumbleSource.PlayDelayed(Mathf.Max(0f, planetRumbleDelay));
+        }
+    }
+
+    // Шматок планети почав горіти (3D, з тротлінгом)
+    public void PlayChunkBurn(Vector3 pos)
+    {
+        if (Time.unscaledTime - lastChunkBurn < chunkBurnMinInterval) return;
+        lastChunkBurn = Time.unscaledTime;
+        PlayRandom(chunkBurnClips, chunkBurnVolume, chunkBurnPitchRandom, pos);
     }
 
     // Падіння уламка чи шматка. Повертає true, якщо звук справді зіграв

@@ -11763,10 +11763,10 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 659f6fed7f47cae41b967271df127eca, type: 3}
   debrisVolume: 0.295
   debrisMinInterval: 0.06
-  debrisPitchRandom: 0.05
+  debrisPitchRandom: 0.058
   hitClips:
   - {fileID: 8300000, guid: be58d861c50f3f4499c7f57564a2ca4c, type: 3}
-  hitVolume: 0.116
+  hitVolume: 0.074
   hitMinImpact: 2
   hitMaxImpact: 15
   hitMinInterval: 0.03
@@ -11774,19 +11774,37 @@ MonoBehaviour:
   hitMinPitch: 1.08
   hitMaxPitch: 2.05
   hitPitchRandom: 0.156
-  blastClips:
-  - {fileID: 8300000, guid: 61e7bdc78ba7c5c42b5e5258188192fb, type: 3}
-  blastVolume: 1
+  orbitClip: {fileID: 8300000, guid: 5a600ad402ce844489fe276fc1083a55, type: 3}
+  orbitVolume: 0.195
+  blastReadyClip: {fileID: 8300000, guid: 10164e6183342be42a45ad68ec484948, type: 3}
+  blastReadyVolume: 0.305
   absorbPopClips:
   - {fileID: 8300000, guid: a3be8dc255d78484da307b120d801c67, type: 3}
   absorbPopVolume: 0.374
   absorbPopMinInterval: 0.05
+  barPixelClip: {fileID: 8300000, guid: 227eb83c505f4b845a96784ed4af6c39, type: 3}
+  barPixelVolume: 0.211
+  barMinPitch: 0.8
+  barMaxPitch: 1.8
+  barPitchRandom: 0.08
+  barMinInterval: 0.035
+  barDrainClip: {fileID: 8300000, guid: 892d13ea837dfe84e85941ec29028112, type: 3}
+  barDrainVolume: 0.258
+  barDrainMinInterval: 0.07
+  barDrainPitchRandom: 0.3
+  splashClips:
+  - {fileID: 8300000, guid: ad061b9dca7cbc8428a44409b6ced41e, type: 3}
+  bigSplashClips:
+  - {fileID: 8300000, guid: e8cef6dcaa9c47047904ade3ea61eabf, type: 3}
+  splashVolume: 0.289
+  splashMinImpact: 1.5
+  splashMinInterval: 0.06
   landClips:
   - {fileID: 8300000, guid: 1375d9e2adfad0a4f9ab6c1514aae3e4, type: 3}
   landVolume: 0.8
   landMinSpeed: 1
   tierUpClip: {fileID: 8300000, guid: d61e18433823f604784da9897c893f1a, type: 3}
-  tierUpVolume: 1
+  tierUpVolume: 0.505
 --- !u!114 &1363432276
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -13143,6 +13161,11 @@ MonoBehaviour:
   pieceMass: 1.5
   pieceLifetime: 12
   pickupDelay: 1.5
+  orbitDuration: 1.5
+  orbitTurns: 2
+  orbitRadiusMultiplier: 1.4
+  orbitExtraRadius: 0.6
+  swirlKeep: 0.5
   world: {fileID: 843798773}
   minImpactSpeed: 6
   baseRadius: 0.3
@@ -13385,7 +13408,7 @@ MonoBehaviour:
   minPitch: 0.8
   maxPitch: 1.5
   pitchRiseSpeed: 0.5
-  maxVolume: 0.153
+  maxVolume: 0.058
   fadeSpeed: 4
 --- !u!114 &2032603345
 MonoBehaviour:

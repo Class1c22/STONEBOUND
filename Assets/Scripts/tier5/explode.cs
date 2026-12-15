@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 // Вибух планети. Планета розколюється на великі цілі шматки (клини від поверхні до розжареного ядра),
 // які мають справжній рельєф і кольори планети (трава, пісок, сніг, гори, океан). Шматки НЕ зникають:
 // вони летять далі в невагомості й повільно обертаються. Також: ударна хвиля, вогняна куля, спалах світла,
-// розжарене ядро в центрі, трохи дрібних уламків.
+// розжарене ядро в центрі, трохи дрібних уламків. Звук вибуху й горіння йде через SoundManager.
 //
 // ПОТРІБЕН метод PlanetGenerator.SampleForExplosion (див. PlanetGenerator_patch.txt).
 // Шматки будуються заздалегідь у фоні, коли планета згенерована, тож у момент вибуху лагу немає.
@@ -79,6 +79,10 @@ public class PlanetExplosion : MonoBehaviour
     public float flashIntensity = 40f;
     public float flashTime = 1.5f;
     public Color flashColor = new Color(1f, 0.65f, 0.25f);
+
+    [Header("Звук")]
+    [Tooltip("Грати звук вибуху й загоряння шматків через SoundManager")]
+    public bool playSound = true;
 
     [Header("Що прибрати під час вибуху")]
     public bool hideWorld = true;
@@ -170,6 +174,10 @@ public class PlanetExplosion : MonoBehaviour
         }
         Exploded = true;
         explodeTime = Time.time;
+
+        // звук грає одразу, ще до можливого добудовування шматків (воно може дати коротку паузу кадру)
+        if (playSound && SoundManager.Instance != null)
+            SoundManager.Instance.PlayPlanetExplosion();
 
         // якщо шматки ще не добудувались, добудовуємо одразу (може бути коротка пауза)
         if (!built)
@@ -527,6 +535,11 @@ public class PlanetExplosion : MonoBehaviour
         {
             b.burning = true;
             if (burnMat != null) b.rend.sharedMaterial = burnMat;
+
+            // звук загоряння лише для великих шматків (у дрібних уламків particles = false)
+            if (playSound && b.particles && SoundManager.Instance != null)
+                SoundManager.Instance.PlayChunkBurn(b.t.position);
+
             if (b.particles)
             {
                 if (fxMat == null) fxMat = MakeFxMaterial();
