@@ -11805,6 +11805,18 @@ MonoBehaviour:
   landMinSpeed: 1
   tierUpClip: {fileID: 8300000, guid: d61e18433823f604784da9897c893f1a, type: 3}
   tierUpVolume: 0.505
+  planetExplosionClip: {fileID: 8300000, guid: 04701dbf133f1334c8033d6eb2730942, type: 3}
+  planetExplosionVolume: 1
+  planetRumbleClip: {fileID: 8300000, guid: 13123a37483cb314a97d69281472815c, type: 3}
+  planetRumbleVolume: 0.7
+  planetRumbleDelay: 0.35
+  chunkBurnClips:
+  - {fileID: 8300000, guid: a87e487ad097138479d44e431e6618ec, type: 3}
+  - {fileID: 8300000, guid: f6a965b8a1a6c1743a38be977d2d7b1d, type: 3}
+  - {fileID: 8300000, guid: fabf9758cb014074b9893cff7f5d02b9, type: 3}
+  chunkBurnVolume: 0.35
+  chunkBurnMinInterval: 0.08
+  chunkBurnPitchRandom: 0.12
 --- !u!114 &1363432276
 MonoBehaviour:
   m_ObjectHideFlags: 0
