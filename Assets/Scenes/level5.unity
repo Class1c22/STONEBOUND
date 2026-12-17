@@ -990,6 +990,59 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 494006336}
   m_SourcePrefab: {fileID: 100100000, guid: 8c1c09ebe82f0db4d91254dc0f1bd860, type: 3}
+--- !u!1 &1828902328
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1828902329}
+  - component: {fileID: 1828902330}
+  m_Layer: 0
+  m_Name: PlanetEndTrigger
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1828902329
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1828902328}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -110.89427, y: 0, z: -10.268789}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1838282995}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1828902330
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1828902328}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8f3bcc01deb9620498423d77249f4bf4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlanetEndTrigger
+  planet: {fileID: 1902608297}
+  explosion: {fileID: 2047344909}
+  cinematic: {fileID: 689670331}
+  planetLossScale: 10
+  emptyThreshold: 0.001
+  delayAfterExplosion: 3
+  onEnd:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &1838282994
 GameObject:
   m_ObjectHideFlags: 0
@@ -1020,6 +1073,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2047344908}
+  - {fileID: 1828902329}
   - {fileID: 1902608296}
   - {fileID: 843798774}
   - {fileID: 416857264}

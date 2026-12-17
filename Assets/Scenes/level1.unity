@@ -11783,7 +11783,7 @@ MonoBehaviour:
   absorbPopVolume: 0.374
   absorbPopMinInterval: 0.05
   barPixelClip: {fileID: 8300000, guid: 227eb83c505f4b845a96784ed4af6c39, type: 3}
-  barPixelVolume: 0.211
+  barPixelVolume: 0.102
   barMinPitch: 0.8
   barMaxPitch: 1.8
   barPitchRandom: 0.08
