@@ -7,7 +7,8 @@ using UnityEngine.Rendering;
 // які мають справжній рельєф і кольори планети (трава, пісок, сніг, гори, океан). Шматки НЕ зникають:
 // вони летять далі в невагомості й повільно обертаються. Також: ударна хвиля, вогняна куля, спалах світла,
 // розжарене ядро в центрі, трохи дрібних уламків. Звук вибуху й горіння йде через SoundManager.
-// Ігровий камінь викидається вибуховою хвилею, камера летить разом із ним, але дивиться на вибух.
+// Ігровий камінь викидається вибуховою хвилею, камера летить разом із ним і тримає в кадрі і вибух, і камінь
+// (дивиться на точку між ними й сама відсувається, коли вони розлітаються).
 // Коли починається синематика, камінь ховається (HideRock), а камера бере керування над собою (StopCameraFollow).
 //
 // ПОТРІБЕН метод PlanetGenerator.SampleForExplosion.
@@ -33,14 +34,22 @@ public class PlanetExplosion : MonoBehaviour
     public float rockHideDelay = -1f;
 
     [Header("Камера")]
-    [Tooltip("Камера летить разом із каменем, але дивиться на вибух")]
+    [Tooltip("Камера летить разом із каменем і дивиться на вибух та камінь")]
     public bool cameraFollowsRock = true;
-    [Tooltip("Плавність повороту камери до вибуху (більше = різкіше)")]
+    [Tooltip("Плавність повороту камери (більше = різкіше)")]
     public float cameraLookSmooth = 8f;
     [Tooltip("Додатково відсувати камеру від вибуху, м/с (0 = тримати відстань як була)")]
     public float cameraPullbackSpeed = 0f;
     [Tooltip("Вимкнути PlanetCamera на Main Camera під час польоту")]
     public bool disablePlanetCamera = true;
+    [Tooltip("Тримати в кадрі і вибух, і камінь (камера сама відсувається, коли вони розлітаються)")]
+    public bool frameBoth = true;
+    [Tooltip("Куди дивиться камера: 0 = на вибух, 1 = на камінь, 0.5 = посередині")]
+    [Range(0f, 1f)] public float lookAtRockWeight = 0.5f;
+    [Tooltip("Запас по краях кадру (0.8 = обидва об'єкти в межах 80% поля зору)")]
+    [Range(0.4f, 1f)] public float framePadding = 0.8f;
+    [Tooltip("Плавність відсування камери")]
+    public float frameSmooth = 3f;
 
     [Header("Шматки планети")]
     [Tooltip("На скільки великих шматків розколюється планета")]
@@ -170,6 +179,7 @@ public class PlanetExplosion : MonoBehaviour
     // камера
     bool camFollow;
     Transform camT;
+    Camera camComp;
     Vector3 camOffset, camVirtPos, camVirtVel, camCenter;
 
     void Awake()
@@ -263,7 +273,8 @@ public class PlanetExplosion : MonoBehaviour
 
     // ---------- камера ----------
 
-    // Камера летить із каменем (зі зсувом, що був у момент вибуху), але дивиться на центр вибуху
+    // Камера летить із каменем (зі зсувом, що був у момент вибуху), дивиться на точку між вибухом і каменем
+    // і відсувається, поки обидва влазять у кадр
     void StartCameraFollow(Vector3 center)
     {
         if (!cameraFollowsRock) return;
@@ -279,6 +290,7 @@ public class PlanetExplosion : MonoBehaviour
         }
 
         camT = cam.transform;
+        camComp = cam;
         // якщо камера була дочірньою до каменя, вона б зникла разом із ним
         if (camT.IsChildOf(rockObj.transform)) camT.SetParent(null, true);
 
@@ -300,14 +312,18 @@ public class PlanetExplosion : MonoBehaviour
         if (!camFollow || camT == null) return;
         float dt = Time.deltaTime;
 
-        if (rockObj != null && rockObj.activeInHierarchy && rockRb != null)
+        bool rockVisible = rockObj != null && rockObj.activeInHierarchy && rockRb != null;
+        Vector3 rockPos;
+        if (rockVisible)
         {
-            camVirtPos = rockObj.transform.position;
+            rockPos = rockObj.transform.position;
+            camVirtPos = rockPos;
             camVirtVel = rockRb.linearVelocity;
         }
         else
         {
             camVirtPos += camVirtVel * dt;   // камінь сховано: камера летить далі з його швидкістю
+            rockPos = camVirtPos;
         }
 
         if (cameraPullbackSpeed > 0f)
@@ -316,9 +332,33 @@ public class PlanetExplosion : MonoBehaviour
             if (away.sqrMagnitude > 1e-6f) camOffset += away.normalized * cameraPullbackSpeed * dt;
         }
 
+        // точка, на яку дивимось: між вибухом і каменем (якщо камінь ще є)
+        Vector3 lookPoint = rockVisible ? Vector3.Lerp(camCenter, rockPos, lookAtRockWeight) : camCenter;
+
+        // автокадрування: відсуваємо камеру, поки і вибух, і камінь влазять у поле зору
+        if (frameBoth && rockVisible && camComp != null)
+        {
+            float vHalf = camComp.fieldOfView * 0.5f * Mathf.Deg2Rad;
+            float hHalf = Mathf.Atan(Mathf.Tan(vHalf) * camComp.aspect);
+            float half = Mathf.Min(vHalf, hHalf) * framePadding;
+
+            Vector3 mid = (camCenter + rockPos) * 0.5f;
+            float span = (camCenter - rockPos).magnitude;
+            float needDist = (span * 0.5f) / Mathf.Max(0.05f, Mathf.Tan(half));
+
+            Vector3 camPos = camVirtPos + camOffset;
+            Vector3 fromMid = camPos - mid;
+            float dist = fromMid.magnitude;
+            if (dist < needDist && dist > 1e-4f)
+            {
+                float k = 1f - Mathf.Exp(-Mathf.Max(0.1f, frameSmooth) * dt);
+                camOffset += fromMid / dist * (needDist - dist) * k;
+            }
+        }
+
         camT.position = camVirtPos + camOffset;
 
-        Vector3 look = camCenter - camT.position;
+        Vector3 look = lookPoint - camT.position;
         if (look.sqrMagnitude > 1e-6f)
         {
             Quaternion target = Quaternion.LookRotation(look.normalized, Vector3.up);
@@ -400,7 +440,7 @@ public class PlanetExplosion : MonoBehaviour
         // камінь викидає хвилею (до вимкнення планети, поки CenterWorld ще точний)
         if (launchRock) LaunchRock(center);
 
-        // камера летить із каменем і дивиться на вибух (після LaunchRock, щоб узяти швидкість викиду)
+        // камера летить із каменем і дивиться на вибух та камінь (після LaunchRock, щоб узяти швидкість викиду)
         StartCameraFollow(center);
 
         if (fireball) StartCoroutine(Blast("Fireball", center, R * 0.15f, R * fireballMaxRadii, fireballTime,

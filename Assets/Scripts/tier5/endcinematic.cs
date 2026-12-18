@@ -4,8 +4,9 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.Playables;
 
-// Вимикає головний камінь, його керування і камеру, вмикає камеру синематики й запускає Timeline.
-// Після завершення Timeline викликає onCinematicEnd (туди підʼєднується фінальний екран).
+// Вимикає головний камінь, його керування, камеру і ігровий UI, вмикає камеру синематики й запускає Timeline.
+// Після завершення Timeline сам знаходить фінальний екран (EndGameScreen) і показує його.
+// Додатково викликає onCinematicEnd (якщо там є свої підʼєднання, автопоказ екрана не дублюється).
 public class EndingCinematicStarter : MonoBehaviour
 {
     public PlayableDirector director;
@@ -16,7 +17,7 @@ public class EndingCinematicStarter : MonoBehaviour
     [Header("Обʼєкти синематики (rockmove, CinemaObjects) — увімкнуться на старті")]
     public GameObject[] enableObjects;
 
-    [Header("Додатково вимкнути (HUD, UI, PixelTubeBar)")]
+    [Header("Додатково вимкнути (необовʼязково: UI знаходиться сам)")]
     public GameObject[] disableObjects;
 
     [Header("Додатково вимкнути скрипти")]
@@ -34,6 +35,16 @@ public class EndingCinematicStarter : MonoBehaviour
     [Header("Обʼєкти з цими скриптами не вимикаються (за назвою класу)")]
     public string[] criticalScriptNames = { "PlanetGenerator", "VoxelWorld", "PlanetEndTrigger", "EndTrigger" };
 
+    [Header("Автопошук UI")]
+    [Tooltip("Сам знайти й сховати ігровий UI (Canvas-и, HUD) на старті синематики")]
+    public bool autoHideUI = true;
+    [Tooltip("Додатково ховати обʼєкти з такими частинами імені (будь-де в сцені), напр. PixelTubeBar, HUD")]
+    public string[] uiNameParts = { "PixelTubeBar", "HUD" };
+    [Tooltip("Сам знайти EndGameScreen і показати його в кінці синематики")]
+    public bool autoShowEndScreen = true;
+    [Tooltip("Фінальний екран (порожньо = знайдеться сам, навіть вимкнений)")]
+    public EndGameScreen endScreen;
+
     [Header("Запуск")]
     public bool playOnStart = false;
     [Tooltip("Почати Timeline з нуля")]
@@ -44,7 +55,7 @@ public class EndingCinematicStarter : MonoBehaviour
     [Header("Кінець катсцени")]
     [Tooltip("За скільки секунд до кінця Timeline вважати катсцену завершеною")]
     public float endTimeTolerance = 0.05f;
-    [Tooltip("Сюди підʼєднай EndGameScreen.Show")]
+    [Tooltip("Необовʼязково: додаткові дії в кінці. EndGameScreen.Show підʼєднувати не треба")]
     public UnityEvent onCinematicEnd;
 
     bool started;
@@ -70,11 +81,36 @@ public class EndingCinematicStarter : MonoBehaviour
         return false;
     }
 
+    // Чи є в обʼєкті (або його дітях) щось, що не можна вимикати
+    bool ContainsCinema(Transform root)
+    {
+        if (root == null) return false;
+        if (cinemaCamera && cinemaCamera.transform.IsChildOf(root)) return true;
+        if (director && director.transform.IsChildOf(root)) return true;
+        if (transform.IsChildOf(root)) return true;
+        if (enableObjects != null)
+            foreach (var e in enableObjects)
+                if (e && e.transform.IsChildOf(root)) return true;
+        if (keepObjects != null)
+            foreach (var k in keepObjects)
+                if (k && k.transform.IsChildOf(root)) return true;
+        return false;
+    }
+
     // Обʼєкти, які не можна вимикати, бо на них тримається решта гри (перевірка за назвою класу)
     bool IsCritical(GameObject go)
     {
         if (go.GetComponent<PlayableDirector>() != null) return true;
         foreach (var mb in go.GetComponents<MonoBehaviour>())
+            if (mb && NameIn(mb.GetType().Name, criticalScriptNames)) return true;
+        return false;
+    }
+
+    // Те саме, але для обʼєкта разом з усіма дітьми
+    bool ContainsCritical(GameObject go)
+    {
+        if (go.GetComponentInChildren<PlayableDirector>(true) != null) return true;
+        foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
             if (mb && NameIn(mb.GetType().Name, criticalScriptNames)) return true;
         return false;
     }
@@ -87,11 +123,86 @@ public class EndingCinematicStarter : MonoBehaviour
         return false;
     }
 
+    static bool NameHas(string objName, string[] parts)
+    {
+        if (parts == null) return false;
+        string low = objName.ToLower();
+        foreach (var p in parts)
+            if (!string.IsNullOrEmpty(p) && low.Contains(p.ToLower())) return true;
+        return false;
+    }
+
+    // ---------- UI ----------
+
+    void FindEndScreen()
+    {
+        if (endScreen == null)
+            endScreen = FindFirstObjectByType<EndGameScreen>(FindObjectsInactive.Include);
+    }
+
+    bool IsEndScreenPart(Transform t)
+    {
+        if (endScreen == null || t == null) return false;
+        Transform es = endScreen.transform;
+        // обʼєкт містить фінальний екран, або є його предком / нащадком
+        return es.IsChildOf(t) || t.IsChildOf(es);
+    }
+
+    bool CanHideUI(Transform t)
+    {
+        if (t == null) return false;
+        if (IsEndScreenPart(t)) return false;
+        if (ContainsCinema(t) || IsCinema(t)) return false;
+        if (ContainsCritical(t.gameObject)) return false;
+        return true;
+    }
+
+    void HideUI(HashSet<GameObject> toHide)
+    {
+        // 1) усі Canvas-и верхнього рівня
+        foreach (var cv in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+        {
+            if (!cv || !cv.gameObject.activeInHierarchy) continue;
+            Canvas root = cv.rootCanvas;
+            if (root != cv) continue;   // працюємо лише з кореневими
+
+            if (CanHideUI(root.transform))
+            {
+                toHide.Add(root.gameObject);
+            }
+            else if (IsEndScreenPart(root.transform))
+            {
+                // фінальний екран живе на тому самому Canvas, що й HUD: ховаємо лише діти, які не містять екран
+                for (int i = 0; i < root.transform.childCount; i++)
+                {
+                    Transform ch = root.transform.GetChild(i);
+                    if (ch.gameObject.activeSelf && CanHideUI(ch)) toHide.Add(ch.gameObject);
+                }
+            }
+        }
+
+        // 2) обʼєкти за частиною імені (PixelTubeBar, HUD тощо), навіть якщо це не Canvas
+        if (uiNameParts != null && uiNameParts.Length > 0)
+        {
+            foreach (var tr in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+            {
+                if (!tr || !tr.gameObject.activeInHierarchy) continue;
+                if (!NameHas(tr.name, uiNameParts)) continue;
+                if (CanHideUI(tr)) toHide.Add(tr.gameObject);
+            }
+        }
+    }
+
+    // ---------- старт ----------
+
     [ContextMenu("Test Begin")]
     public void Begin()
     {
         if (started) return;
         started = true;
+
+        // фінальний екран шукаємо до того, як щось вимкнеться
+        if (autoShowEndScreen || autoHideUI) FindEndScreen();
 
         // 0) явно задане в Inspector
         if (disableScripts != null)
@@ -135,6 +246,9 @@ public class EndingCinematicStarter : MonoBehaviour
         // 4) стара головна камера
         if (Camera.main && !IsCinema(Camera.main.transform))
             toHide.Add(Camera.main.gameObject);
+
+        // 5) ігровий UI (HUD, Canvas-и, смужки)
+        if (autoHideUI) HideUI(toHide);
 
         foreach (var go in toHide)
         {
@@ -199,6 +313,28 @@ public class EndingCinematicStarter : MonoBehaviour
             yield return null;
         }
 
+        ShowEndScreen();
         onCinematicEnd?.Invoke();
+    }
+
+    // Знаходить фінальний екран, вмикає його та всіх його батьків і викликає Show
+    void ShowEndScreen()
+    {
+        if (!autoShowEndScreen) return;
+
+        // якщо Show уже підʼєднано вручну в onCinematicEnd, не дублюємо
+        if (onCinematicEnd != null && onCinematicEnd.GetPersistentEventCount() > 0) return;
+
+        FindEndScreen();
+        if (endScreen == null)
+        {
+            Debug.LogWarning("[EndingCinematicStarter] EndGameScreen не знайдено в сцені", this);
+            return;
+        }
+
+        for (Transform t = endScreen.transform; t != null; t = t.parent)
+            if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
+
+        endScreen.Show();
     }
 }
