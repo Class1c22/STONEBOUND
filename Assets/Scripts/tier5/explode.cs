@@ -7,6 +7,8 @@ using UnityEngine.Rendering;
 // які мають справжній рельєф і кольори планети (трава, пісок, сніг, гори, океан). Шматки НЕ зникають:
 // вони летять далі в невагомості й повільно обертаються. Також: ударна хвиля, вогняна куля, спалах світла,
 // розжарене ядро в центрі, трохи дрібних уламків. Звук вибуху й горіння йде через SoundManager.
+// Ігровий камінь викидається вибуховою хвилею, камера летить разом із ним, але дивиться на вибух.
+// Коли починається синематика, камінь ховається (HideRock), а камера бере керування над собою (StopCameraFollow).
 //
 // ПОТРІБЕН метод PlanetGenerator.SampleForExplosion.
 // Шматки будуються заздалегідь у фоні, коли планета згенерована, тож у момент вибуху лагу немає.
@@ -15,6 +17,30 @@ public class PlanetExplosion : MonoBehaviour
 {
     [Header("Зв'язки (порожньо = знайдеться саме)")]
     public PlanetGenerator planet;
+
+    [Header("Ігровий камінь")]
+    [Tooltip("Викинути камінь вибуховою хвилею")]
+    public bool launchRock = true;
+    [Tooltip("Швидкість, з якою хвиля викидає камінь, м/с")]
+    public float rockLaunchSpeed = 45f;
+    [Tooltip("Розкид напрямку викиду (0 = строго від центру планети)")]
+    [Range(0f, 0.6f)] public float rockLaunchSpread = 0.15f;
+    [Tooltip("Максимальне обертання каменя після викиду, рад/с")]
+    public float rockLaunchSpin = 6f;
+    [Tooltip("Вимкнути керування каменем після вибуху")]
+    public bool disableRockControl = true;
+    [Tooltip("Через скільки секунд після вибуху сам сховати камінь. -1 = лише вручну: виклич HideRock() на старті синематики")]
+    public float rockHideDelay = -1f;
+
+    [Header("Камера")]
+    [Tooltip("Камера летить разом із каменем, але дивиться на вибух")]
+    public bool cameraFollowsRock = true;
+    [Tooltip("Плавність повороту камери до вибуху (більше = різкіше)")]
+    public float cameraLookSmooth = 8f;
+    [Tooltip("Додатково відсувати камеру від вибуху, м/с (0 = тримати відстань як була)")]
+    public float cameraPullbackSpeed = 0f;
+    [Tooltip("Вимкнути PlanetCamera на Main Camera під час польоту")]
+    public bool disablePlanetCamera = true;
 
     [Header("Шматки планети")]
     [Tooltip("На скільки великих шматків розколюється планета")]
@@ -137,6 +163,15 @@ public class PlanetExplosion : MonoBehaviour
     float R, vs, rin;
     Shader baseShader, unlitShader, particleShader;
 
+    // камінь
+    GameObject rockObj;
+    Rigidbody rockRb;
+
+    // камера
+    bool camFollow;
+    Transform camT;
+    Vector3 camOffset, camVirtPos, camVirtVel, camCenter;
+
     void Awake()
     {
         baseShader = Shader.Find("Universal Render Pipeline/Lit");
@@ -162,6 +197,134 @@ public class PlanetExplosion : MonoBehaviour
         }
         if (Exploded || built || building) yield break;
         buildCo = StartCoroutine(BuildRoutine(true));
+    }
+
+    // ---------- камінь ----------
+
+    void FindRock()
+    {
+        if (rockObj != null) return;
+        var ra = FindFirstObjectByType<RockAbsorber>();
+        if (ra == null) return;
+        rockRb = ra.GetComponentInParent<Rigidbody>();
+        if (rockRb == null) rockRb = ra.GetComponentInChildren<Rigidbody>();
+        rockObj = rockRb != null ? rockRb.gameObject : ra.gameObject;
+    }
+
+    // Вибухова хвиля викидає камінь від центру планети
+    void LaunchRock(Vector3 center)
+    {
+        FindRock();
+        if (rockObj == null || rockRb == null) return;
+
+        if (disableRockControl)
+        {
+            var pc = FindFirstObjectByType<PlanetRockController>();
+            if (pc != null) pc.enabled = false;
+            var rc = rockObj.GetComponent<RockController>();
+            if (rc != null) rc.enabled = false;
+        }
+
+        rockRb.isKinematic = false;
+        rockRb.useGravity = false;
+        rockRb.linearDamping = 0f;
+        rockRb.angularDamping = 0.05f;
+
+        Vector3 radial = rockRb.worldCenterOfMass - center;
+        if (radial.sqrMagnitude < 1e-6f) radial = Vector3.up;
+        Vector3 dir = (radial.normalized + Random.insideUnitSphere * rockLaunchSpread).normalized;
+
+        rockRb.linearVelocity = dir * rockLaunchSpeed;
+        rockRb.angularVelocity = Random.onUnitSphere * Random.Range(0.5f, 1f) * rockLaunchSpin;
+        rockRb.WakeUp();
+
+        if (rockHideDelay >= 0f) StartCoroutine(HideRockAfter(rockHideDelay));
+    }
+
+    IEnumerator HideRockAfter(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+        HideRock();
+    }
+
+    // Виклич це на старті синематики: ігровий камінь зникає (камера, якщо летіла за ним, продовжує рух сама)
+    public void HideRock()
+    {
+        FindRock();
+        if (rockObj == null) return;
+        if (camFollow && rockRb != null) camVirtVel = rockRb.linearVelocity;   // запам'ятати швидкість до обнулення
+        if (rockRb != null && !rockRb.isKinematic)
+        {
+            rockRb.linearVelocity = Vector3.zero;
+            rockRb.angularVelocity = Vector3.zero;
+        }
+        rockObj.SetActive(false);
+    }
+
+    // ---------- камера ----------
+
+    // Камера летить із каменем (зі зсувом, що був у момент вибуху), але дивиться на центр вибуху
+    void StartCameraFollow(Vector3 center)
+    {
+        if (!cameraFollowsRock) return;
+        Camera cam = Camera.main;
+        if (cam == null) return;
+        FindRock();
+        if (rockObj == null || rockRb == null) return;
+
+        if (disablePlanetCamera)
+        {
+            var pcam = cam.GetComponent<PlanetCamera>();
+            if (pcam != null) pcam.enabled = false;
+        }
+
+        camT = cam.transform;
+        // якщо камера була дочірньою до каменя, вона б зникла разом із ним
+        if (camT.IsChildOf(rockObj.transform)) camT.SetParent(null, true);
+
+        camCenter = center;
+        camVirtPos = rockObj.transform.position;
+        camVirtVel = rockRb.linearVelocity;
+        camOffset = camT.position - camVirtPos;
+        camFollow = true;
+    }
+
+    // Виклич, коли синематика сама керує камерою
+    public void StopCameraFollow()
+    {
+        camFollow = false;
+    }
+
+    void LateUpdate()
+    {
+        if (!camFollow || camT == null) return;
+        float dt = Time.deltaTime;
+
+        if (rockObj != null && rockObj.activeInHierarchy && rockRb != null)
+        {
+            camVirtPos = rockObj.transform.position;
+            camVirtVel = rockRb.linearVelocity;
+        }
+        else
+        {
+            camVirtPos += camVirtVel * dt;   // камінь сховано: камера летить далі з його швидкістю
+        }
+
+        if (cameraPullbackSpeed > 0f)
+        {
+            Vector3 away = camVirtPos + camOffset - camCenter;
+            if (away.sqrMagnitude > 1e-6f) camOffset += away.normalized * cameraPullbackSpeed * dt;
+        }
+
+        camT.position = camVirtPos + camOffset;
+
+        Vector3 look = camCenter - camT.position;
+        if (look.sqrMagnitude > 1e-6f)
+        {
+            Quaternion target = Quaternion.LookRotation(look.normalized, Vector3.up);
+            float k = 1f - Mathf.Exp(-Mathf.Max(0.1f, cameraLookSmooth) * dt);
+            camT.rotation = Quaternion.Slerp(camT.rotation, target, k);
+        }
     }
 
     // ---------- вибух ----------
@@ -234,12 +397,22 @@ public class PlanetExplosion : MonoBehaviour
 
         SpawnRubble(center);
 
+        // камінь викидає хвилею (до вимкнення планети, поки CenterWorld ще точний)
+        if (launchRock) LaunchRock(center);
+
+        // камера летить із каменем і дивиться на вибух (після LaunchRock, щоб узяти швидкість викиду)
+        StartCameraFollow(center);
+
         if (fireball) StartCoroutine(Blast("Fireball", center, R * 0.15f, R * fireballMaxRadii, fireballTime,
             new Color(1f, 0.95f, 0.7f, 0.55f), new Color(1f, 0.45f, 0.1f, 0.4f), new Color(0.3f, 0.05f, 0f, 0f)));
         if (shockwave) StartCoroutine(Blast("Shockwave", center, R, R * shockwaveMaxRadii, shockwaveTime,
             new Color(1f, 0.92f, 0.75f, 0.45f), new Color(1f, 0.8f, 0.6f, 0.18f), new Color(1f, 0.8f, 0.6f, 0f)));
         if (lavaCore) StartCoroutine(CoreRoutine(center));
         StartCoroutine(Flash(center));
+
+        // планети більше нема: вимикаємо її радіальну гравітацію (FixedUpdate), інакше камінь і уламки падали б до центру.
+        // CenterWorld і SampleForExplosion працюють і на вимкненому компоненті
+        planet.enabled = false;
     }
 
     void Update()
