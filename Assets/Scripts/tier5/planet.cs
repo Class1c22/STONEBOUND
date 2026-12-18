@@ -246,8 +246,9 @@ public class PlanetGenerator : MonoBehaviour
         {
             thickVoxels = seaHeight;
             soil = IdToColor(Pick(soilSets[GRASS], hash));
-            // у грі вода напівпрозора над землею: змішуємо так само, щоб океан не був яскраво-синім
-            top = Color.Lerp(soil, new Color(waterColor.r, waterColor.g, waterColor.b, 1f), waterColor.a);
+            // темніша, менш насичена вода: океан не має світитися яскраво-бірюзовим на шматках
+            Color w = new Color(waterColor.r, waterColor.g, waterColor.b, 1f) * 0.45f;
+            top = Color.Lerp(soil, w, 0.55f);
             top.a = 1f;
             return;
         }

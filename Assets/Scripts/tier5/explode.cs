@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 // вони летять далі в невагомості й повільно обертаються. Також: ударна хвиля, вогняна куля, спалах світла,
 // розжарене ядро в центрі, трохи дрібних уламків. Звук вибуху й горіння йде через SoundManager.
 //
-// ПОТРІБЕН метод PlanetGenerator.SampleForExplosion (див. PlanetGenerator_patch.txt).
+// ПОТРІБЕН метод PlanetGenerator.SampleForExplosion.
 // Шматки будуються заздалегідь у фоні, коли планета згенерована, тож у момент вибуху лагу немає.
 // Викликається з PlanetEndTrigger, або вручну: ПКМ по компоненту -> Explode (тест).
 public class PlanetExplosion : MonoBehaviour
@@ -88,6 +88,8 @@ public class PlanetExplosion : MonoBehaviour
     public bool hideWorld = true;
     public bool hideBedrock = true;
     public bool hideSea = true;
+    [Tooltip("На вибуху поставити на Main Camera суцільний чорний фон (космос), щоб скайбокс не світився крізь прибрану планету")]
+    public bool blackSpace = true;
 
     public bool Exploded { get; private set; }
 
@@ -133,7 +135,7 @@ public class PlanetExplosion : MonoBehaviour
     bool built, building;
     Coroutine buildCo;
     float R, vs, rin;
-    Shader baseShader, unlitShader;
+    Shader baseShader, unlitShader, particleShader;
 
     void Awake()
     {
@@ -141,6 +143,8 @@ public class PlanetExplosion : MonoBehaviour
         if (baseShader == null) baseShader = Shader.Find("Standard");
         unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
         if (unlitShader == null) unlitShader = Shader.Find("Sprites/Default");
+        particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (particleShader == null) particleShader = Shader.Find("Sprites/Default");
     }
 
     void Start()
@@ -192,6 +196,14 @@ public class PlanetExplosion : MonoBehaviour
         if (hideBedrock) { var b = planet.transform.Find("Bedrock"); if (b != null) b.gameObject.SetActive(false); }
         if (hideSea) { var s = planet.transform.Find("Sea"); if (s != null) s.gameObject.SetActive(false); }
         if (hideWorld && planet.world != null) planet.world.gameObject.SetActive(false);
+
+        // космос: чорний фон замість скайбокса / кольору камери за замовчуванням
+        if (blackSpace && Camera.main != null)
+        {
+            Camera cam = Camera.main;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+        }
 
         // шматки планети: стають видимими на місці планети й розлітаються
         if (chunkRoot != null)
@@ -571,12 +583,15 @@ public class PlanetExplosion : MonoBehaviour
         return true;
     }
 
-    Material MakeFxMaterial()
+    // Єдиний метод створення unlit-матеріалів (частинки, кулі, ядро).
+    // Завжди ставить білу текстуру, інакше деякі версії URP показують пурпуровий / бірюзовий колір.
+    Material MakeUnlit(string matName, Color c, bool transparent, Shader preferred)
     {
-        Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        Shader sh = preferred;
         if (sh == null) sh = Shader.Find("Sprites/Default");
-        var m = new Material(sh) { name = "BurnFX" };
-        if (sh.name.Contains("Universal"))
+        var m = new Material(sh) { name = matName };
+
+        if (sh.name.Contains("Universal") && transparent)
         {
             m.SetFloat("_Surface", 1f);
             m.SetFloat("_Blend", 0f);
@@ -587,8 +602,16 @@ public class PlanetExplosion : MonoBehaviour
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             m.renderQueue = (int)RenderQueue.Transparent;
         }
-        SetColor(m, Color.white);
+
+        if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", Texture2D.whiteTexture);
+        if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", Texture2D.whiteTexture);
+        SetColor(m, c);
         return m;
+    }
+
+    Material MakeFxMaterial()
+    {
+        return MakeUnlit("BurnFX", Color.white, true, particleShader);
     }
 
     // Іскри й дим: піксельні квадрати, що відлітають від шматка (у світових координатах)
@@ -607,6 +630,7 @@ public class PlanetExplosion : MonoBehaviour
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.5f);
         main.startSpeed = new ParticleSystem.MinMaxCurve(size * 0.05f, size * 0.35f);
         main.startSize = new ParticleSystem.MinMaxCurve(size * 0.05f, size * 0.14f);
+        main.startColor = Color.white;
         main.gravityModifier = 0f;
         main.maxParticles = 150;
 
@@ -707,24 +731,6 @@ public class PlanetExplosion : MonoBehaviour
 
     // ---------- куля, хвиля, ядро, світло ----------
 
-    Material MakeTransparent(Color c)
-    {
-        var m = new Material(unlitShader) { name = "ExplosionFX" };
-        if (unlitShader.name.Contains("Universal"))
-        {
-            m.SetFloat("_Surface", 1f);
-            m.SetFloat("_Blend", 0f);
-            m.SetOverrideTag("RenderType", "Transparent");
-            m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-            m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-            m.SetInt("_ZWrite", 0);
-            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            m.renderQueue = (int)RenderQueue.Transparent;
-        }
-        SetColor(m, c);
-        return m;
-    }
-
     static void SetColor(Material m, Color c)
     {
         if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
@@ -740,7 +746,7 @@ public class PlanetExplosion : MonoBehaviour
         var rend = go.GetComponent<MeshRenderer>();
         rend.shadowCastingMode = ShadowCastingMode.Off;
         rend.receiveShadows = false;
-        var mat = MakeTransparent(c0);
+        var mat = MakeUnlit("ExplosionFX", c0, true, unlitShader);
         rend.sharedMaterial = mat;
 
         float t = 0f;
@@ -768,10 +774,11 @@ public class PlanetExplosion : MonoBehaviour
         var rend = go.GetComponent<MeshRenderer>();
         rend.shadowCastingMode = ShadowCastingMode.Off;
         rend.receiveShadows = false;
-        var mat = new Material(unlitShader) { name = "LavaCoreMat" };
-        rend.sharedMaterial = mat;
 
         Color hot = new Color(1f, 0.72f, 0.28f, 1f), cold = new Color(0.32f, 0.06f, 0.02f, 1f);
+        var mat = MakeUnlit("LavaCoreMat", hot, false, unlitShader);
+        rend.sharedMaterial = mat;
+
         float t = 0f, time = Mathf.Max(1f, coreCoolTime);
         while (t < time)
         {
