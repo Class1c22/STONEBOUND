@@ -11805,6 +11805,14 @@ MonoBehaviour:
   landMinSpeed: 1
   tierUpClip: {fileID: 8300000, guid: d61e18433823f604784da9897c893f1a, type: 3}
   tierUpVolume: 0.505
+  cloudCoverClip: {fileID: 8300000, guid: 35f4524a7f4df5a48a19731a74c45483, type: 3}
+  cloudCoverVolume: 0.514
+  cloudRevealClip: {fileID: 8300000, guid: 8200eb9a94ed293449176a1c06f2e07e, type: 3}
+  cloudRevealVolume: 0.503
+  waitLoopClip: {fileID: 8300000, guid: 721703c9dc47c1c419e63bcdc04211fe, type: 3}
+  waitLoopVolume: 0.254
+  waitFadeIn: 0.5
+  waitFadeOut: 0.4
   planetExplosionClip: {fileID: 8300000, guid: 04701dbf133f1334c8033d6eb2730942, type: 3}
   planetExplosionVolume: 1
   planetRumbleClip: {fileID: 8300000, guid: 13123a37483cb314a97d69281472815c, type: 3}
@@ -13247,6 +13255,10 @@ MonoBehaviour:
   waitDelay: 1.5
   waitForPlanet: 1
   planetTimeout: 180
+  loadingLabel: {fileID: 0}
+  loadingString: Loading
+  animateDots: 1
+  dotsSpeed: 3
   revealAnimator: {fileID: 222801954}
   revealTrigger: loadingrev
   revealDuration: 0.5

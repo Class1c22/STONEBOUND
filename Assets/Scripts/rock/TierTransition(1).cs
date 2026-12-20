@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -10,11 +12,12 @@ using UnityEngine.SceneManagement;
 // Коли набрано поріг наступної стадії (RockAbsorber.CanTierUp), запускається перехід. Послідовність:
 // 1) камінь завмирає і росте до наступної стадії;
 // 2) камера віддаляється вгору (разом із ростом каменя);
-// 3) анімація 1: хмарки закривають екран (стартують за Cover Lead секунд ДО кінця відльоту камери);
-// 4) вантажиться наступна сцена (екран закритий). Якщо завантаження довге, запускається анімація очікування;
+// 3) анімація 1: хмарки закривають екран (стартують за Cover Lead секунд ДО кінця відльоту камери), грає звук закриття;
+// 4) вантажиться наступна сцена (екран закритий). Якщо завантаження довге, запускається анімація очікування,
+//    з'являється напис Loading і грає зациклений звук очікування;
 // 5) КАМІНЬ І КАМЕРА переносяться в нову сцену (камінь стає на місце заглушки, камера нової сцени видаляється).
-//    Якщо в сцені є PlanetGenerator, чекаємо, поки планета згенерується (теж з анімацією очікування);
-// 6) анімація 2: хмарки розлітаються, а камера повертається від каменя назад (зворотний відліт).
+//    Якщо в сцені є PlanetGenerator, чекаємо, поки планета згенерується (теж з очікуванням, написом і звуком);
+// 6) анімація 2: хмарки розлітаються (звук розльоту), а камера повертається від каменя назад (зворотний відліт).
 //
 // У кожній сцені лишай свій RockAbsorber (з усім обладнанням) і свою камеру як заглушки: звідти беруться
 // позиція старту, відстань камери і посилання на воксельний світ. Так сцену можна запускати й окремо.
@@ -35,6 +38,9 @@ using UnityEngine.SceneManagement;
 //  - розліт (Reveal Trigger, за замовчуванням "loadingrev"): розліт; після нього екран чистий.
 //  Скрипт запускає анімації лише тригерами (Animator.SetTrigger), умови переходів між станами налаштовуєш в Animator.
 //  Після кожного переходу скрипт робить Rebind(): аніматор повертається в стан за замовчуванням.
+//
+// Напис Loading: TMP_Text усередині Transition UI (поверх хмарок). Показується разом з анімацією очікування.
+// Звуки хмарок і очікування призначаються в SoundManager (Cloud Cover / Cloud Reveal / Wait Loop).
 //
 // Звук вітру: окремий AudioSource (бажано дитина цього ROOT) із зацикленим клипом. Гучність і висота
 // залежать лише від швидкості каменя.
@@ -124,14 +130,28 @@ public class TierTransition : MonoBehaviour
     [Header("Хмарки: довге завантаження / генерація планети")]
     [Tooltip("Animator з анімацією очікування. Порожньо = той самий, що в закритті. Анімація має бути зациклена")]
     public Animator waitAnimator;
-    [Tooltip("Назва параметра-тригера, що запускає анімацію очікування (порожньо = вимкнути очікування)")]
+    [Tooltip("Назва параметра-тригера, що запускає анімацію очікування (порожньо = без анімації очікування, але напис і звук усе одно працюють)")]
     public string waitTrigger = "loadingwait";
-    [Tooltip("Якщо завантаження сцени триває довше за стільки секунд (відлік від закритого екрана), запускається анімація очікування")]
+    [Tooltip("Якщо завантаження сцени триває довше за стільки секунд (відлік від закритого екрана), запускається очікування")]
     public float waitDelay = 1.5f;
-    [Tooltip("Якщо в новій сцені є PlanetGenerator: чекати, поки планета згенерується, і показувати анімацію очікування одразу")]
+    [Tooltip("Якщо в новій сцені є PlanetGenerator: чекати, поки планета згенерується, і показувати очікування одразу")]
     public bool waitForPlanet = true;
     [Tooltip("Максимум секунд очікування генерації планети (запобіжник, щоб гра не зависла)")]
     public float planetTimeout = 180f;
+
+    [Header("Напис Loading (під час очікування)")]
+    [Tooltip("TMP-текст усередині Transition UI (на ньому став гарний шрифт). Показується, поки грає очікування. Став його вище за хмарки в ієрархії, щоб малювався поверх")]
+    public TMP_Text loadingLabel;
+    [Tooltip("Текст напису")]
+    public string loadingString = "Loading";
+    [Tooltip("Анімовані крапки після слова (Loading. .. ...)")]
+    public bool animateDots = true;
+    [Tooltip("Скільки крапок-кроків за секунду")]
+    public float dotsSpeed = 3f;
+
+    [Header("Без написів на вибраних рівнях")]
+    [Tooltip("Build index сцен, під час завантаження яких НЕ показується жодних написів: ні Loading, ні інші тексти нової сцени (наприклад, про генерацію карти). Рівень 5 = індекс 4, якщо рівень 1 має індекс 0. Подивись номери в Build Profiles")]
+    public int[] noTextBuildIndexes = { 4 };
 
     [Header("Хмарки: розліт у новій сцені")]
     [Tooltip("Може бути той самий Animator, що й вище")]
@@ -154,8 +174,10 @@ public class TierTransition : MonoBehaviour
     float maxTimer, findTimer;
     bool warnedNoNext;
     bool waitFired;
-
-    
+    int lastDots = -1;
+    int targetBuildIndex = -1;                                   // -1 = невідомо (завантаження за назвою)
+    readonly List<Behaviour> hiddenTexts = new List<Behaviour>(); // тексти, які ми приглушили на час завантаження
+    float hideTimer;
 
     void Awake()
     {
@@ -217,7 +239,8 @@ public class TierTransition : MonoBehaviour
     {
         if (Instance != this) return;
 
-        UpdateWind();   // працює й під час переходу (камінь заморожений, тож вітер тихішає)
+        UpdateWind();           // працює й під час переходу (камінь заморожений, тож вітер тихішає)
+        UpdateLoadingLabel();   // анімовані крапки напису Loading
 
         if (IsBusy) return;
 
@@ -304,12 +327,14 @@ public class TierTransition : MonoBehaviour
     public void GoTo(int buildIndex)
     {
         if (IsBusy) return;
+        targetBuildIndex = buildIndex;
         StartCoroutine(Run(() => SceneManager.LoadSceneAsync(buildIndex)));
     }
 
     public void GoTo(string sceneName)
     {
         if (IsBusy) return;
+        targetBuildIndex = -1;
         StartCoroutine(Run(() => SceneManager.LoadSceneAsync(sceneName)));
     }
 
@@ -356,7 +381,8 @@ public class TierTransition : MonoBehaviour
         Scene sceneBefore = SceneManager.GetActiveScene();
         if (fogOn) CaptureFog();
 
-        SetUI(true);    // вмикаємо UI до Rebind/Play, бо на неактивному об'єкті Animator не працює
+        SetUI(true);            // вмикаємо UI до Rebind/Play, бо на неактивному об'єкті Animator не працює
+        ShowLoading(false);     // напис з'явиться лише разом з очікуванням
         ResetAnimators();
         Departing?.Invoke();
 
@@ -386,6 +412,7 @@ public class TierTransition : MonoBehaviour
             {
                 coverFired = true;
                 Fire(coverAnimator, coverTrigger);
+                SoundManager.Instance?.PlayCloudCover();
             }
 
             yield return null;
@@ -403,6 +430,7 @@ public class TierTransition : MonoBehaviour
         {
             coverFired = true;
             Fire(coverAnimator, coverTrigger);
+            SoundManager.Instance?.PlayCloudCover();
         }
         // хмарки вже грають coverPlayed секунд під час відльоту, тож лишилось дограти решту
         float coverPlayed = Mathf.Max(0f, flyDuration - coverStart);
@@ -441,7 +469,7 @@ public class TierTransition : MonoBehaviour
         AsyncOperation op = loader();
         while (!op.isDone)
         {
-            if (Time.unscaledTime - loadClock >= waitDelay) FireWait();   // довго вантажиться: анімація очікування
+            if (Time.unscaledTime - loadClock >= waitDelay) FireWait();   // довго вантажиться: очікування
             yield return null;
         }
         if (fogOn)
@@ -471,7 +499,11 @@ public class TierTransition : MonoBehaviour
             rock = FindFirstObjectByType<RockAbsorber>();
         }
 
-        // якщо в сцені є планета: чекаємо, поки вона згенерується (анімація очікування грає одразу)
+        // рівні без написів: ховаємо будь-які тексти нової сцени, поки екран закритий
+        bool noText = NoTextNow();
+        if (noText) HideSceneTexts();
+
+        // якщо в сцені є планета: чекаємо, поки вона згенерується (очікування і звук грають одразу)
         if (waitForPlanet)
         {
             PlanetGenerator planet = FindFirstObjectByType<PlanetGenerator>();
@@ -481,6 +513,12 @@ public class TierTransition : MonoBehaviour
                 while (!planet.Ready && planet != null && Time.unscaledTime - planetClock < planetTimeout)
                 {
                     FireWait();
+                    if (noText)
+                    {
+                        // генератор може показати свій напис не одразу, тому перевіряємо періодично
+                        hideTimer -= Time.unscaledDeltaTime;
+                        if (hideTimer <= 0f) { hideTimer = 0.25f; HideSceneTexts(); }
+                    }
                     yield return null;
                 }
                 if (planet != null && !planet.Ready)
@@ -515,7 +553,11 @@ public class TierTransition : MonoBehaviour
             {
                 revealed = true;
                 Revealing?.Invoke();
-                ResetWaitTrigger();     // тригер очікування більше не потрібен
+                ResetWaitTrigger();                         // тригер очікування більше не потрібен
+                ShowLoading(false);                         // напис Loading зникає
+                RestoreTexts();                             // повертаємо тексти (HUD тощо), які ховали на час завантаження
+                SoundManager.Instance?.StopWaitLoop();      // звук очікування плавно затихає
+                SoundManager.Instance?.PlayCloudReveal();   // звук розльоту хмарок
                 Fire(revealAnimator != null ? revealAnimator : coverAnimator, revealTrigger);
             }
 
@@ -542,9 +584,11 @@ public class TierTransition : MonoBehaviour
         if (fogCarry) RestoreFog();
 
         ResetAnimators();   // назад у стан за замовчуванням (екран чистий), готово до наступного переходу
-        SetUI(false);       // і ховаємо UI до наступного переходу
+        SetUI(false);       // і ховаємо UI до наступного переходу (разом із написом)
         maxTimer = 0f;
         IsBusy = false;
+        RestoreTexts();
+        SoundManager.Instance?.StopWaitLoop();   // страховка: звук очікування точно вимкнений
         Finished?.Invoke();
     }
 
@@ -736,17 +780,84 @@ public class TierTransition : MonoBehaviour
 
     void SetUI(bool on)
     {
+        if (!on) ShowLoading(false);
         if (transitionUI != null && transitionUI != gameObject)
             transitionUI.SetActive(on);
     }
 
+    // ---------- напис Loading ----------
+
+    void ShowLoading(bool on)
+    {
+        if (loadingLabel == null) return;
+        if (on && NoTextNow()) on = false;   // на цьому рівні напису Loading немає
+        loadingLabel.gameObject.SetActive(on);
+        lastDots = -1;
+        if (on) loadingLabel.text = loadingString;
+    }
+
+    // ---------- рівні без написів ----------
+
+    // Чи не можна показувати написи під час завантаження поточної цілі
+    bool NoTextNow()
+    {
+        if (noTextBuildIndexes == null || noTextBuildIndexes.Length == 0) return false;
+        // ціль невідома (завантаження за назвою): після завантаження це вже активна сцена
+        int idx = targetBuildIndex >= 0 ? targetBuildIndex : SceneManager.GetActiveScene().buildIndex;
+        foreach (int i in noTextBuildIndexes)
+            if (i == idx) return true;
+        return false;
+    }
+
+    // Вимикає відмальовку всіх TMP і UI-текстів у сцені, крім тих, що належать самому переходу
+    void HideSceneTexts()
+    {
+        foreach (var t in FindObjectsByType<TMP_Text>(FindObjectsSortMode.None)) HideText(t);
+        foreach (var t in FindObjectsByType<UnityEngine.UI.Text>(FindObjectsSortMode.None)) HideText(t);
+    }
+
+    void HideText(Behaviour b)
+    {
+        if (b == null || !b.enabled) return;
+        if (b.transform.IsChildOf(transform)) return;
+        if (transitionUI != null && b.transform.IsChildOf(transitionUI.transform)) return;
+        b.enabled = false;
+        hiddenTexts.Add(b);
+    }
+
+    void RestoreTexts()
+    {
+        foreach (var b in hiddenTexts)
+            if (b != null) b.enabled = true;
+        hiddenTexts.Clear();
+    }
+
+    // Анімовані крапки: Loading. -> Loading.. -> Loading...
+    void UpdateLoadingLabel()
+    {
+        if (!animateDots || loadingLabel == null || !loadingLabel.gameObject.activeSelf) return;
+
+        int n = (int)(Time.unscaledTime * Mathf.Max(0.1f, dotsSpeed)) % 4;
+        if (n == lastDots) return;   // текст міняємо лише коли змінилась кількість крапок
+        lastDots = n;
+
+        // невидимі крапки тримають ширину тексту, щоб слово не стрибало
+        loadingLabel.text = loadingString + new string('.', n)
+                          + "<alpha=#00>" + new string('.', 3 - n) + "<alpha=#FF>";
+    }
+
     // ---------- аніматори ----------
 
-    // Запускає анімацію очікування (один раз за перехід)
+    // Запускає очікування (один раз за перехід): анімація хмарок, напис Loading і зациклений звук
     void FireWait()
     {
-        if (waitFired || string.IsNullOrEmpty(waitTrigger)) return;
+        if (waitFired) return;
         waitFired = true;
+
+        ShowLoading(true);
+        SoundManager.Instance?.StartWaitLoop();
+
+        if (string.IsNullOrEmpty(waitTrigger)) return;
         Fire(waitAnimator != null ? waitAnimator : coverAnimator, waitTrigger);
     }
 

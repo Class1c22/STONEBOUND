@@ -96,6 +96,21 @@ public class SoundManager : MonoBehaviour
     public AudioClip tierUpClip;
     [Range(0f, 1f)] public float tierUpVolume = 1f;
 
+    [Header("Хмарки (перехід між рівнями)")]
+    [Tooltip("Звук, коли хмарки закривають екран")]
+    public AudioClip cloudCoverClip;
+    [Range(0f, 1f)] public float cloudCoverVolume = 0.9f;
+    [Tooltip("Звук, коли хмарки розлітаються")]
+    public AudioClip cloudRevealClip;
+    [Range(0f, 1f)] public float cloudRevealVolume = 0.9f;
+    [Tooltip("Зациклений звук, поки екран закритий і вантажиться сцена / планета")]
+    public AudioClip waitLoopClip;
+    [Range(0f, 1f)] public float waitLoopVolume = 0.6f;
+    [Tooltip("За скільки секунд звук очікування плавно наростає")]
+    public float waitFadeIn = 0.5f;
+    [Tooltip("За скільки секунд звук очікування плавно затихає")]
+    public float waitFadeOut = 0.4f;
+
     [Header("Вибух планети")]
     [Tooltip("Головний звук вибуху планети (2D, чути однаково всюди)")]
     public AudioClip planetExplosionClip;
@@ -118,6 +133,9 @@ public class SoundManager : MonoBehaviour
     AudioSource orbitSource;   // окреме джерело: звук кружляння ніхто не обірве
     AudioSource planetSource;  // окреме джерело: вибух планети ніхто не обірве
     AudioSource rumbleSource;  // окреме джерело: гул після вибуху планети
+    AudioSource cloudSource;   // окреме джерело: звуки хмарок (закриття / розліт)
+    AudioSource waitSource;    // окреме джерело: зациклений звук очікування
+    bool waitWanted;
     int next;
     float lastBreak, lastDebris, lastPop, lastHit, lastBar, lastSplash, lastDrain, lastChunkBurn;
 
@@ -139,6 +157,9 @@ public class SoundManager : MonoBehaviour
         orbitSource = CreateSource("SFX_Orbit", false);
         planetSource = CreateSource("SFX_PlanetExplosion", false);
         rumbleSource = CreateSource("SFX_PlanetRumble", false);
+        cloudSource = CreateSource("SFX_Clouds", false);
+        waitSource = CreateSource("SFX_WaitLoop", false);
+        waitSource.loop = true;
     }
 
     // не даємо максимуму стати меншим за мінімум
@@ -150,6 +171,20 @@ public class SoundManager : MonoBehaviour
     void OnDestroy()
     {
         if (Instance == this) Instance = null;
+    }
+
+    // плавне наростання / затихання звуку очікування (unscaled, щоб працювало і при timeScale = 0)
+    void Update()
+    {
+        if (waitSource == null || !waitSource.isPlaying) return;
+
+        float target = waitWanted ? Mathf.Clamp01(waitLoopVolume * sfxVolume) : 0f;
+        float fade = waitWanted ? waitFadeIn : waitFadeOut;
+        float step = (fade > 0f ? 1f / fade : 999f) * Time.unscaledDeltaTime;
+        waitSource.volume = Mathf.MoveTowards(waitSource.volume, target, step);
+
+        if (!waitWanted && waitSource.volume <= 0.001f)
+            waitSource.Stop();
     }
 
     AudioSource CreateSource(string sourceName, bool spatial)
@@ -301,6 +336,43 @@ public class SoundManager : MonoBehaviour
         if (tierUpClip == null) return;
         tierSource.pitch = 1f;
         tierSource.PlayOneShot(tierUpClip, Mathf.Clamp01(tierUpVolume * sfxVolume));
+    }
+
+    // ---------- хмарки ----------
+
+    // Хмарки закривають екран
+    public void PlayCloudCover()
+    {
+        if (cloudCoverClip == null) return;
+        cloudSource.pitch = 1f;
+        cloudSource.PlayOneShot(cloudCoverClip, Mathf.Clamp01(cloudCoverVolume * sfxVolume));
+    }
+
+    // Хмарки розлітаються
+    public void PlayCloudReveal()
+    {
+        if (cloudRevealClip == null) return;
+        cloudSource.pitch = 1f;
+        cloudSource.PlayOneShot(cloudRevealClip, Mathf.Clamp01(cloudRevealVolume * sfxVolume));
+    }
+
+    // Зациклений звук очікування (довге завантаження / генерація планети)
+    public void StartWaitLoop()
+    {
+        if (waitLoopClip == null) return;
+        waitWanted = true;
+        if (!waitSource.isPlaying)
+        {
+            waitSource.clip = waitLoopClip;
+            waitSource.pitch = 1f;
+            waitSource.volume = 0f;   // Update плавно підніме гучність
+            waitSource.Play();
+        }
+    }
+
+    public void StopWaitLoop()
+    {
+        waitWanted = false;   // Update плавно приглушить і зупинить
     }
 
     // Вибух планети: головний удар (2D) + необов'язковий низький гул із затримкою
