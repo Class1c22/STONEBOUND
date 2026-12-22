@@ -11113,6 +11113,7 @@ MonoBehaviour:
   debrisScale: 0.9
   debrisSpread: 4
   maxRebuildMs: 3
+  enforceLimits: 1
   voxelGround: 1
   groundDebrisChance: 0.3
   groundOverhang: 2
@@ -11810,7 +11811,7 @@ MonoBehaviour:
   cloudRevealClip: {fileID: 8300000, guid: 8200eb9a94ed293449176a1c06f2e07e, type: 3}
   cloudRevealVolume: 0.503
   waitLoopClip: {fileID: 8300000, guid: 721703c9dc47c1c419e63bcdc04211fe, type: 3}
-  waitLoopVolume: 0.254
+  waitLoopVolume: 0.09
   waitFadeIn: 0.5
   waitFadeOut: 0.4
   planetExplosionClip: {fileID: 8300000, guid: 04701dbf133f1334c8033d6eb2730942, type: 3}
@@ -13259,6 +13260,7 @@ MonoBehaviour:
   loadingString: Loading
   animateDots: 1
   dotsSpeed: 3
+  noTextBuildIndexes: 04000000
   revealAnimator: {fileID: 222801954}
   revealTrigger: loadingrev
   revealDuration: 0.5
