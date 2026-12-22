@@ -322,29 +322,6 @@ public class RockAbsorber : MonoBehaviour
 
     GUIStyle debugStyle;
 
-    void OnGUI()
-    {
-        if (!showDebug) return;
-
-        if (debugStyle == null)
-        {
-            debugStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold };
-            debugStyle.normal.textColor = Color.white;
-        }
-
-        string text = $"Стадія {Stage + 1}/{StageCount}: {StageName}\n" +
-                      $"Прогрес {StageProgress * 100f:0}% | об'єм {volume:0.0}\n" +
-                      $"Швидкість x{SpeedMultiplier:0.00} | сила x{ForceMultiplier:0.00} | радіус удару x{DestroyRadiusMultiplier:0.00}";
-
-        // темна підкладка, щоб було видно на будь-якому фоні
-        Rect box = new Rect(10, 10, 640, 100);
-        Color old = GUI.color;
-        GUI.color = new Color(0f, 0f, 0f, 0.65f);
-        GUI.DrawTexture(box, Texture2D.whiteTexture);
-        GUI.color = old;
-        GUI.Label(new Rect(box.x + 10, box.y + 6, box.width - 20, box.height - 12), text, debugStyle);
-    }
-
     void Suck()
     {
         Vector3 center = Center;

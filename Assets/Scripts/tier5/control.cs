@@ -240,37 +240,4 @@ public class PlanetRockController : MonoBehaviour
         }
     }
 
-    // ---------- дебаг-панель ----------
-
-    void OnGUI()
-    {
-        if (!showDebug) return;
-
-        string s = "";
-        s += "PlanetRockController: " + (active ? "АКТИВНИЙ" : "неактивний") + "\n";
-        s += "Планета: " + (planet != null ? "є, Ready=" + planet.Ready + ", " + Mathf.RoundToInt(planet.Progress * 100f) + "%" : "НЕ ЗНАЙДЕНО") + "\n";
-        s += "Камінь (RockAbsorber): " + (rock != null ? "є" : "НЕ ЗНАЙДЕНО") + "\n";
-        if (rb != null)
-        {
-            s += "Rigidbody: " + rb.name + ", kinematic=" + rb.isKinematic + ", constraints=" + rb.constraints + "\n";
-            s += "Швидкість: " + rb.linearVelocity.magnitude.ToString("F1") + " м/с, спить=" + rb.IsSleeping() + "\n";
-        }
-        else
-        {
-            s += "Rigidbody: НЕ ЗНАЙДЕНО\n";
-        }
-        s += "Вхід: " + input + " (" + inputSource + ")\n";
-        s += "PlanetCamera: " + (planetCam != null ? (planetCam.Active ? "активна" : "неактивна") : "НЕМАЄ") + "\n";
-
-        string names = "";
-        for (int i = 0; i < disabled.Count; i++)
-            if (disabled[i] != null) names += disabled[i].GetType().Name + " ";
-        s += "Вимкнено скрипти: " + (names.Length > 0 ? names : "жодного") + "\n";
-        s += "timeScale: " + Time.timeScale;
-
-        var style = new GUIStyle(GUI.skin.label) { fontSize = 14 };
-        style.normal.textColor = Color.yellow;
-        GUI.Box(new Rect(8, 8, 560, 190), GUIContent.none);
-        GUI.Label(new Rect(14, 12, 550, 185), s, style);
-    }
 }
