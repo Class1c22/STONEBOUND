@@ -360,6 +360,8 @@ MonoBehaviour:
   startClearInRockRadii: 3
   voxelsPerFrame: 6000
   tileSize: 48
+  frameBudgetMs: 3
+  maxSpawnRadiusMeters: 220
   islandSpacing: 900
   islandChance: 0.7
   islandRadiusMin: 150
@@ -513,6 +515,7 @@ MonoBehaviour:
   debrisScale: 0.9
   debrisSpread: 4
   maxRebuildMs: 6
+  enforceLimits: 1
   voxelGround: 1
   groundDebrisChance: 0.3
   groundOverhang: 2
@@ -901,6 +904,7 @@ MonoBehaviour:
   receiveShadows: 1
   friction: 0.6
   bounciness: 0
+  bigSplashMass: 10
   rock: {fileID: 0}
   world: {fileID: 843798773}
   oldGround: {fileID: 0}
@@ -966,7 +970,7 @@ MonoBehaviour:
   seaObjectsPerIsland: 10
   world: {fileID: 843798773}
   seed: 4004
-  randomSeedEachRun: 0
+  randomSeedEachRun: 1
   downscale: 3
   debugLog: 1
   rockWaitSeconds: 2
@@ -975,6 +979,8 @@ MonoBehaviour:
   startClearInRockRadii: 3
   voxelsPerFrame: 12000
   tileSize: 48
+  frameBudgetMs: 3
+  maxSpawnRadiusMeters: 220
   islandSpacing: 900
   islandChance: 0.7
   islandRadiusMin: 150

@@ -1056,14 +1056,6 @@ public class PlanetGenerator : MonoBehaviour
 
     // ---------- екран завантаження ----------
 
-    void OnGUI()
-    {
-        if (Ready || !showProgress) return;
-        var style = new GUIStyle(GUI.skin.label) { fontSize = 28, alignment = TextAnchor.MiddleCenter };
-        style.normal.textColor = Color.white;
-        GUI.Label(new Rect(0, Screen.height * 0.45f, Screen.width, 60f),
-            "Генерація планети " + Mathf.RoundToInt(Progress * 100f) + "%", style);
-    }
 
     // ---------- допоміжне ----------
 
