@@ -26,6 +26,7 @@ public class RButtonFx : MonoBehaviour
     RectTransform rt;
     RockBlast blast;
     Vector2 basePos;
+    Vector3 baseScale;   // розмір, заданий в Inspector
     float findTimer;
     float punchT = 1f, shakeT = 1f, flashT = 1f;
     bool wasCooling;
@@ -34,6 +35,8 @@ public class RButtonFx : MonoBehaviour
     {
         rt = (RectTransform)transform;
         basePos = rt.anchoredPosition;
+        baseScale = rt.localScale;
+
         if (flash != null)
         {
             flash.raycastTarget = false;
@@ -79,7 +82,7 @@ public class RButtonFx : MonoBehaviour
         }
 
         rt.anchoredPosition = pos;
-        rt.localScale = Vector3.one * scale;
+        rt.localScale = baseScale * scale;
     }
 
     void FindBlast()
