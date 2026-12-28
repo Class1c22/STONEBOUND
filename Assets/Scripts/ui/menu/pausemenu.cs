@@ -13,39 +13,58 @@ public class PauseMenu : MonoBehaviour
     [SerializeField] private Button restartButton;
     [SerializeField] private Button exitButton;
 
+    [Header("Перетягни сюди все, що треба ховати під час паузи")]
+    [SerializeField] private GameObject[] objectsToHide;
+
+    public static bool IsPaused { get; private set; }
     private static PauseMenu instance;
 
     private readonly List<Canvas> hiddenCanvases = new List<Canvas>();
-    private bool isPaused;
-    private CursorLockMode previousLockState;
-    private bool previousCursorVisible;
+    private readonly List<Graphic> hiddenGraphics = new List<Graphic>();
+    private readonly List<Renderer> hiddenRenderers = new List<Renderer>();
+    private readonly List<MonoBehaviour> disabledScripts = new List<MonoBehaviour>();
 
     private void Awake()
     {
-        // Якщо меню вже прийшло з попередньої сцени, копію видаляємо
         if (instance != null && instance != this)
         {
+            // Після Restart беремо свіжі посилання з нової сцени
+            instance.objectsToHide = objectsToHide;
             gameObject.SetActive(false);
             Destroy(gameObject);
             return;
         }
 
         instance = this;
-        DontDestroyOnLoad(gameObject); // працює тільки для кореневого об'єкта
-
-        resumeButton.onClick.AddListener(Resume);
-        restartButton.onClick.AddListener(Restart);
-        exitButton.onClick.AddListener(Exit);
-
+        IsPaused = false;
+        DontDestroyOnLoad(gameObject);
         menu.SetActive(false);
     }
 
     private void Update()
     {
-        if (!EscapePressed()) return;
+        if (EscapePressed())
+        {
+            if (IsPaused) Resume();
+            else Pause();
+            return;
+        }
 
-        if (isPaused) Resume();
-        else Pause();
+        // Кліки перевіряємо самі, без EventSystem
+        if (!IsPaused || !ClickPosition(out Vector2 position)) return;
+
+        if (IsOver(resumeButton, position)) Resume();
+        else if (IsOver(restartButton, position)) Restart();
+        else if (IsOver(exitButton, position)) Exit();
+    }
+
+    private void LateUpdate()
+    {
+        if (!IsPaused) return;
+
+        // Не даємо іншим скриптам заблокувати курсор
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
     }
 
     private bool EscapePressed()
@@ -57,25 +76,46 @@ public class PauseMenu : MonoBehaviour
 #endif
     }
 
+    private bool ClickPosition(out Vector2 position)
+    {
+#if ENABLE_INPUT_SYSTEM
+        position = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+        return Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+#else
+        position = Input.mousePosition;
+        return Input.GetMouseButtonDown(0);
+#endif
+    }
+
+    private bool IsOver(Button button, Vector2 position)
+    {
+        // null замість камери: Canvas у режимі Screen Space - Overlay
+        return RectTransformUtility.RectangleContainsScreenPoint(
+            (RectTransform)button.transform, position, null);
+    }
+
     public void Pause()
     {
-        isPaused = true;
+        IsPaused = true;
 
-        // Ховаємо весь інший UI і запам'ятовуємо, що саме сховали
-        hiddenCanvases.Clear();
-        foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+        HideObjects();
+
+        // Вимикаємо твої скрипти на камері та її батьківських об'єктах
+        disabledScripts.Clear();
+        if (Camera.main != null)
         {
-            if (canvas.enabled && !canvas.transform.IsChildOf(transform))
+            foreach (MonoBehaviour script in Camera.main.GetComponentsInParent<MonoBehaviour>())
             {
-                canvas.enabled = false;
-                hiddenCanvases.Add(canvas);
+                string space = script.GetType().Namespace;
+                bool isUnityScript = space != null && space.StartsWith("Unity");
+
+                if (script.enabled && !isUnityScript && script != this)
+                {
+                    script.enabled = false;
+                    disabledScripts.Add(script);
+                }
             }
         }
-
-        previousLockState = Cursor.lockState;
-        previousCursorVisible = Cursor.visible;
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
 
         menu.SetActive(true);
         Time.timeScale = 0f;
@@ -84,26 +124,74 @@ public class PauseMenu : MonoBehaviour
 
     public void Resume()
     {
-        isPaused = false;
+        IsPaused = false;
         menu.SetActive(false);
 
-        foreach (Canvas canvas in hiddenCanvases)
-        {
-            if (canvas != null) canvas.enabled = true;
-        }
-        hiddenCanvases.Clear();
+        ShowObjects();
 
-        Cursor.lockState = previousLockState;
-        Cursor.visible = previousCursorVisible;
+        foreach (MonoBehaviour script in disabledScripts)
+            if (script != null) script.enabled = true;
+
+        disabledScripts.Clear();
+
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
 
         Time.timeScale = 1f;
         AudioListener.pause = false;
     }
 
+    private void HideObjects()
+    {
+        if (objectsToHide == null) return;
+
+        foreach (GameObject target in objectsToHide)
+        {
+            if (target == null) continue;
+
+            foreach (Canvas canvas in target.GetComponentsInChildren<Canvas>())
+                if (canvas.enabled && !canvas.transform.IsChildOf(transform))
+                {
+                    canvas.enabled = false;
+                    hiddenCanvases.Add(canvas);
+                }
+
+            foreach (Graphic graphic in target.GetComponentsInChildren<Graphic>())
+                if (graphic.enabled && !graphic.transform.IsChildOf(transform))
+                {
+                    graphic.enabled = false;
+                    hiddenGraphics.Add(graphic);
+                }
+
+            foreach (Renderer item in target.GetComponentsInChildren<Renderer>())
+                if (item.enabled && !item.transform.IsChildOf(transform))
+                {
+                    item.enabled = false;
+                    hiddenRenderers.Add(item);
+                }
+        }
+    }
+
+    private void ShowObjects()
+    {
+        foreach (Canvas canvas in hiddenCanvases)
+            if (canvas != null) canvas.enabled = true;
+
+        foreach (Graphic graphic in hiddenGraphics)
+            if (graphic != null) graphic.enabled = true;
+
+        foreach (Renderer item in hiddenRenderers)
+            if (item != null) item.enabled = true;
+
+        hiddenCanvases.Clear();
+        hiddenGraphics.Clear();
+        hiddenRenderers.Clear();
+    }
+
     public void Restart()
     {
         Resume();
-        SceneManager.LoadScene(0); // перша сцена у списку = початок гри
+        SceneManager.LoadScene(0);
     }
 
     public void Exit()
