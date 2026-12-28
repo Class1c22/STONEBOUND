@@ -191,6 +191,14 @@ public class PauseMenu : MonoBehaviour
     public void Restart()
     {
         Resume();
+
+        // Видаляємо все, що переходило між сценами (камінь, менеджери, це меню)
+        GameObject probe = new GameObject("probe");
+        DontDestroyOnLoad(probe);
+        foreach (GameObject root in probe.scene.GetRootGameObjects())
+            Destroy(root);
+
+        instance = null;
         SceneManager.LoadScene(0);
     }
 
