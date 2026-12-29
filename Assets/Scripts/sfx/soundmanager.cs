@@ -15,6 +15,19 @@ public class SoundManager : MonoBehaviour
     public float minDistance = 5f;
     public float maxDistance = 120f;
 
+    [Header("Меню (UI)")]
+    public AudioClip uiHoverClip;
+    [Range(0f, 1f)] public float uiHoverVolume = 0.5f;
+    public AudioClip uiUnhoverClip;
+    [Range(0f, 1f)] public float uiUnhoverVolume = 0.35f;
+    public AudioClip uiResumeClip;
+    public AudioClip uiRestartClip;
+    public AudioClip uiExitClip;
+    [Range(0f, 1f)] public float uiClickVolume = 0.8f;
+    public AudioClip uiMenuOpenClip;
+    public AudioClip uiMenuCloseClip;
+    [Range(0f, 1f)] public float uiMenuVolume = 0.6f;
+
     [Header("Руйнування кубиків")]
     public AudioClip[] breakClips;
     [Range(0f, 1f)] public float breakVolume = 0.6f;
@@ -135,6 +148,7 @@ public class SoundManager : MonoBehaviour
     AudioSource rumbleSource;  // окреме джерело: гул після вибуху планети
     AudioSource cloudSource;   // окреме джерело: звуки хмарок (закриття / розліт)
     AudioSource waitSource;    // окреме джерело: зациклений звук очікування
+    AudioSource uiSource;      // окреме джерело: меню, чути й на паузі
     bool waitWanted;
     int next;
     float lastBreak, lastDebris, lastPop, lastHit, lastBar, lastSplash, lastDrain, lastChunkBurn;
@@ -160,6 +174,8 @@ public class SoundManager : MonoBehaviour
         cloudSource = CreateSource("SFX_Clouds", false);
         waitSource = CreateSource("SFX_WaitLoop", false);
         waitSource.loop = true;
+        uiSource = CreateSource("SFX_UI", false);
+        uiSource.ignoreListenerPause = true;
     }
 
     // не даємо максимуму стати меншим за мінімум
@@ -251,6 +267,26 @@ public class SoundManager : MonoBehaviour
     {
         if (clips == null || clips.Length == 0) return;
         Play(clips[Random.Range(0, clips.Length)], volume, pitchRandom, pos, pitch);
+    }
+
+    // ---------- меню ----------
+
+    void PlayUI(AudioClip clip, float volume)
+    {
+        if (clip == null) return;
+        uiSource.PlayOneShot(clip, Mathf.Clamp01(volume * sfxVolume));
+    }
+
+    public void PlayUIHover() => PlayUI(uiHoverClip, uiHoverVolume);
+    public void PlayUIUnhover() => PlayUI(uiUnhoverClip, uiUnhoverVolume);
+    public void PlayMenuOpen() => PlayUI(uiMenuOpenClip, uiMenuVolume);
+    public void PlayMenuClose() => PlayUI(uiMenuCloseClip, uiMenuVolume);
+
+    // index: 0 = resume, 1 = restart, 2 = exit
+    public void PlayUIClick(int index)
+    {
+        AudioClip clip = index == 0 ? uiResumeClip : index == 1 ? uiRestartClip : uiExitClip;
+        PlayUI(clip, uiClickVolume);
     }
 
     // ---------- готові виклики ----------

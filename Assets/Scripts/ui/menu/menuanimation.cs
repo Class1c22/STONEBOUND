@@ -15,6 +15,8 @@ public class MenuButtonsAnimator : MonoBehaviour
     private RectTransform[] buttons;
     private int hovered = -1;
     private bool clicked;
+    private bool wasOpen;
+    private float lastClickTime = -10f;
 
     private void Awake()
     {
@@ -23,8 +25,17 @@ public class MenuButtonsAnimator : MonoBehaviour
 
     private void Update()
     {
+        bool open = resumeButton.gameObject.activeInHierarchy;
+        if (open != wasOpen)
+        {
+            wasOpen = open;
+            if (open) SoundManager.Instance?.PlayMenuOpen();
+            // після кліку по кнопці звук закриття не накладаємо
+            else if (Time.unscaledTime - lastClickTime > 0.3f) SoundManager.Instance?.PlayMenuClose();
+        }
+
         // Меню закрите: забуваємо, на що наводились
-        if (!resumeButton.gameObject.activeInHierarchy)
+        if (!open)
         {
             hovered = -1;
             clicked = false;
@@ -34,18 +45,26 @@ public class MenuButtonsAnimator : MonoBehaviour
 #if ENABLE_INPUT_SYSTEM
         if (Mouse.current == null) return;
         Vector2 mouse = Mouse.current.position.ReadValue();
-        bool click = Mouse.current.leftButton.wasPressedThisFrame || Mouse.current.leftButton.wasReleasedThisFrame;
+        bool press = Mouse.current.leftButton.wasPressedThisFrame;
+        bool release = Mouse.current.leftButton.wasReleasedThisFrame;
 #else
         Vector2 mouse = Input.mousePosition;
-        bool click = Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0);
+        bool press = Input.GetMouseButtonDown(0);
+        bool release = Input.GetMouseButtonUp(0);
 #endif
         int now = -1;
         for (int i = 0; i < buttons.Length; i++)
             if (RectTransformUtility.RectangleContainsScreenPoint(buttons[i], mouse, null))
                 now = i;
 
-        if (click && now >= 0)
+        if ((press || release) && now >= 0)
         {
+            // звук лише на натискання, щоб не грав двічі
+            if (press)
+            {
+                lastClickTime = Time.unscaledTime;
+                SoundManager.Instance?.PlayUIClick(now);
+            }
             ToIdle(now);
             hovered = now;
             clicked = true; // поки мишка на кнопці, анімацію не повторюємо
@@ -54,8 +73,16 @@ public class MenuButtonsAnimator : MonoBehaviour
 
         if (now == hovered) return;
 
-        if (hovered >= 0 && !clicked) Fire(hovered, outTriggers[hovered], inTriggers[hovered]);
-        if (now >= 0) Fire(now, inTriggers[now], outTriggers[now]);
+        if (hovered >= 0 && !clicked)
+        {
+            Fire(hovered, outTriggers[hovered], inTriggers[hovered]);
+            if (now < 0) SoundManager.Instance?.PlayUIUnhover();
+        }
+        if (now >= 0)
+        {
+            Fire(now, inTriggers[now], outTriggers[now]);
+            SoundManager.Instance?.PlayUIHover();
+        }
         hovered = now;
         clicked = false;
     }
