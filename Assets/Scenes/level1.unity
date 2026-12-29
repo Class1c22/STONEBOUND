@@ -6242,6 +6242,7 @@ MonoBehaviour:
   exitButton: {fileID: 2007546205}
   objectsToHide:
   - {fileID: 1013686105}
+  leaveDelay: 0.35
 --- !u!4 &774305314
 Transform:
   m_ObjectHideFlags: 0
@@ -12148,6 +12149,17 @@ MonoBehaviour:
   sfxGroup: {fileID: 0}
   minDistance: 5
   maxDistance: 120
+  uiHoverClip: {fileID: 8300000, guid: 055a7cf7c32d79f46ad589a10e645472, type: 3}
+  uiHoverVolume: 0.5
+  uiUnhoverClip: {fileID: 8300000, guid: 6b2c8631db37f904395c6e54297a85ea, type: 3}
+  uiUnhoverVolume: 0.35
+  uiResumeClip: {fileID: 8300000, guid: ddd796791ec75a14e80e830df19783bc, type: 3}
+  uiRestartClip: {fileID: 8300000, guid: 3287fc399188abc4bb1088acb453e2db, type: 3}
+  uiExitClip: {fileID: 8300000, guid: 36bc0d44f4ffaba41ae33b3493389089, type: 3}
+  uiClickVolume: 0.8
+  uiMenuOpenClip: {fileID: 8300000, guid: 0b1147d96d784ee41831c31531627bf2, type: 3}
+  uiMenuCloseClip: {fileID: 8300000, guid: c5a9f0d6216f40541933b2fb7529d59e, type: 3}
+  uiMenuVolume: 0.316
   breakClips:
   - {fileID: 8300000, guid: 44a91aab741174a47a2086510260c26c, type: 3}
   breakVolume: 0.6
