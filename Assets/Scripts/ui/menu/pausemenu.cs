@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -16,8 +17,12 @@ public class PauseMenu : MonoBehaviour
     [Header("Перетягни сюди все, що треба ховати під час паузи")]
     [SerializeField] private GameObject[] objectsToHide;
 
+    [Header("Затримка перед Restart / Exit, щоб догравав звук кліку")]
+    [SerializeField] private float leaveDelay = 0.35f;
+
     public static bool IsPaused { get; private set; }
     private static PauseMenu instance;
+    private bool leaving; // вже виходимо або перезапускаємось
 
     private readonly List<Canvas> hiddenCanvases = new List<Canvas>();
     private readonly List<Graphic> hiddenGraphics = new List<Graphic>();
@@ -43,6 +48,9 @@ public class PauseMenu : MonoBehaviour
 
     private void Update()
     {
+        // Поки догравається звук, не реагуємо ні на Escape, ні на кліки
+        if (leaving) return;
+
         if (EscapePressed())
         {
             if (IsPaused) Resume();
@@ -190,6 +198,21 @@ public class PauseMenu : MonoBehaviour
 
     public void Restart()
     {
+        if (!leaving) StartCoroutine(RestartAfterSound());
+    }
+
+    public void Exit()
+    {
+        if (!leaving) StartCoroutine(ExitAfterSound());
+    }
+
+    private IEnumerator RestartAfterSound()
+    {
+        leaving = true;
+
+        // Realtime, бо на паузі timeScale = 0
+        yield return new WaitForSecondsRealtime(leaveDelay);
+
         Resume();
 
         // Видаляємо все, що переходило між сценами (камінь, менеджери, це меню)
@@ -202,8 +225,11 @@ public class PauseMenu : MonoBehaviour
         SceneManager.LoadScene(0);
     }
 
-    public void Exit()
+    private IEnumerator ExitAfterSound()
     {
+        leaving = true;
+        yield return new WaitForSecondsRealtime(leaveDelay);
+
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else
