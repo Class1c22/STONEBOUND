@@ -3,15 +3,18 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 #endif
 
+[DefaultExecutionOrder(-100)] // виконується раніше за PauseMenu, поки меню ще відкрите
 public class MenuButtonsAnimator : MonoBehaviour
 {
     [SerializeField] private RectTransform resumeButton;
     [SerializeField] private RectTransform restartButton;
     [SerializeField] private RectTransform exitButton;
 
-    private readonly string[] states = { "resume_h", "restart_h", "exit_h" };
+    private readonly string[] inTriggers = { "resume", "restart", "exit" };
+    private readonly string[] outTriggers = { "resumeout", "restatout", "exitout" };
     private RectTransform[] buttons;
     private int hovered = -1;
+    private bool clicked;
 
     private void Awake()
     {
@@ -24,28 +27,52 @@ public class MenuButtonsAnimator : MonoBehaviour
         if (!resumeButton.gameObject.activeInHierarchy)
         {
             hovered = -1;
+            clicked = false;
             return;
         }
 
 #if ENABLE_INPUT_SYSTEM
         if (Mouse.current == null) return;
         Vector2 mouse = Mouse.current.position.ReadValue();
+        bool click = Mouse.current.leftButton.wasPressedThisFrame || Mouse.current.leftButton.wasReleasedThisFrame;
 #else
         Vector2 mouse = Input.mousePosition;
+        bool click = Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0);
 #endif
         int now = -1;
         for (int i = 0; i < buttons.Length; i++)
             if (RectTransformUtility.RectangleContainsScreenPoint(buttons[i], mouse, null))
                 now = i;
 
+        if (click && now >= 0)
+        {
+            ToIdle(now);
+            hovered = now;
+            clicked = true; // поки мишка на кнопці, анімацію не повторюємо
+            return;
+        }
+
         if (now == hovered) return;
 
-        if (hovered >= 0) Play(hovered, "idle");
-        if (now >= 0) Play(now, states[now]);
+        if (hovered >= 0 && !clicked) Fire(hovered, outTriggers[hovered], inTriggers[hovered]);
+        if (now >= 0) Fire(now, inTriggers[now], outTriggers[now]);
         hovered = now;
+        clicked = false;
     }
 
-    private void Play(int index, string state)
+    private void ToIdle(int index)
+    {
+        Animator animator = buttons[index].GetComponent<Animator>();
+        if (animator == null) animator = GetComponent<Animator>();
+        if (animator == null) return;
+
+        animator.ResetTrigger(inTriggers[index]);
+        animator.ResetTrigger(outTriggers[index]);
+        animator.Play("idle", 0, 0f);
+        animator.Update(0f); // застосувати одразу, до закриття меню
+    }
+
+    private void Fire(int index, string trigger, string opposite)
     {
         // Спочатку Animator самої кнопки, а якщо його немає, то спільний
         Animator animator = buttons[index].GetComponent<Animator>();
@@ -58,6 +85,7 @@ public class MenuButtonsAnimator : MonoBehaviour
         }
 
         animator.updateMode = AnimatorUpdateMode.UnscaledTime;
-        animator.Play(state, 0, 0f);
+        animator.ResetTrigger(opposite); // щоб старий тригер не спрацював пізніше
+        animator.SetTrigger(trigger);
     }
 }
