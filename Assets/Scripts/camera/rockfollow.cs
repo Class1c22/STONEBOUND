@@ -5,6 +5,8 @@ public class FollowCamera : MonoBehaviour
 {
     public Transform target;
     public float distance = 8f;
+    [Tooltip("Як швидко камера від'їжджає до нової відстані (менше = повільніше)")]
+    public float zoomSmoothing = 2.5f;
     public float sensitivity = 0.15f;
     public float minPitch = -10f;
     public float maxPitch = 70f;
@@ -27,6 +29,7 @@ public class FollowCamera : MonoBehaviour
 
     float yaw;
     float pitch = 25f;
+    float currentDistance = -1f;   // -1 = взяти distance одразу, без плавності
     SphereCollider targetCollider;
 
     Vector3 prevFocus;
@@ -48,6 +51,7 @@ public class FollowCamera : MonoBehaviour
     {
         target = t;
         targetCollider = t != null ? t.GetComponent<SphereCollider>() : null;
+        currentDistance = -1f;
         hasPrevFocus = false;
         smoothedSpeed = 0f;
         shakeIntensity = 0f;
@@ -113,12 +117,16 @@ public class FollowCamera : MonoBehaviour
         Vector3 focus = GetFocusPoint();
         UpdateShake(focus);
 
+        currentDistance = currentDistance < 0f
+            ? distance
+            : Mathf.Lerp(currentDistance, distance, 1f - Mathf.Exp(-zoomSmoothing * Time.deltaTime));
+
         // нахил, нижче якого камера опустилась би під землю; камінь при цьому лишається по центру
-        float groundPitch = Mathf.Asin(Mathf.Clamp((minCameraHeight - focus.y) / distance, -1f, 1f)) * Mathf.Rad2Deg;
+        float groundPitch = Mathf.Asin(Mathf.Clamp((minCameraHeight - focus.y) / currentDistance, -1f, 1f)) * Mathf.Rad2Deg;
         float usedPitch = Mathf.Max(pitch, groundPitch);
         Quaternion rot = Quaternion.Euler(usedPitch, yaw, 0f);
 
-        Vector3 position = focus - rot * Vector3.forward * distance;
+        Vector3 position = focus - rot * Vector3.forward * currentDistance;
 
         if (shakeIntensity > 0.001f)
         {
