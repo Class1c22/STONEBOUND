@@ -13887,7 +13887,7 @@ MonoBehaviour:
   coreVisual: {fileID: 1961571802}
   volumeGain: 0.31
   maxAttached: 300
-  allowStageSkipKey: 1
+  allowStageSkipKey: 0
   stageSkipKey: 28
   stages:
   - name: "\u041A\u0430\u043C\u0456\u043D\u044C"

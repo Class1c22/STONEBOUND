@@ -51,6 +51,9 @@ public class PauseMenu : MonoBehaviour
         // Поки догравається звук, не реагуємо ні на Escape, ні на кліки
         if (leaving) return;
 
+        // Під час переходу між рівнями паузу відкрити не можна (а вже відкриту можна закрити)
+        if (!IsPaused && TierTransition.Instance != null && TierTransition.Instance.IsBusy) return;
+
         if (EscapePressed())
         {
             if (IsPaused) Resume();
