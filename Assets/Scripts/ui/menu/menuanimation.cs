@@ -25,7 +25,7 @@ public class MenuButtonsAnimator : MonoBehaviour
 
     private void Update()
     {
-        bool open = resumeButton.gameObject.activeInHierarchy;
+        bool open = restartButton.gameObject.activeInHierarchy; // Resume після кінцівки прихований
         if (open != wasOpen)
         {
             wasOpen = open;
@@ -54,7 +54,7 @@ public class MenuButtonsAnimator : MonoBehaviour
 #endif
         int now = -1;
         for (int i = 0; i < buttons.Length; i++)
-            if (RectTransformUtility.RectangleContainsScreenPoint(buttons[i], mouse, null))
+            if (buttons[i].gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(buttons[i], mouse, null))
                 now = i;
 
         if ((press || release) && now >= 0)

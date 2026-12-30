@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Events;
 
 // Повісь на порожній об'єкт у сцені-планеті.
-// Коли бар (за тією ж формулою, що в PixelTubeBar) падає до 0: вибух планети, потім синематика.
+// Коли бар падає до 0: вибух планети, синематика, потім фінальне меню.
 public class PlanetEndTrigger : MonoBehaviour
 {
     public PlanetGenerator planet;
@@ -15,9 +15,16 @@ public class PlanetEndTrigger : MonoBehaviour
     public float emptyThreshold = 0.001f;
     [Tooltip("Скільки секунд дивитись на вибух до запуску синематики")]
     public float delayAfterExplosion = 3f;
+    [Tooltip("Тривалість синематики, секунд. Після неї з'явиться фінальне меню")]
+    public float cinematicDuration = 10f;
     public UnityEvent onEnd;
 
+    public static bool IsEnding { get; private set; }
+
     bool fired;
+
+    void Awake() => IsEnding = false;
+    void OnDestroy() => IsEnding = false;
 
     void Update()
     {
@@ -35,6 +42,7 @@ public class PlanetEndTrigger : MonoBehaviour
         if (shown <= emptyThreshold)
         {
             fired = true;
+            IsEnding = true;
             StartCoroutine(EndRoutine());
         }
     }
@@ -44,8 +52,19 @@ public class PlanetEndTrigger : MonoBehaviour
         Debug.Log("[PlanetEndTrigger] Бар порожній, кінець гри");
         if (explosion != null) explosion.Explode();
         yield return new WaitForSecondsRealtime(delayAfterExplosion);
-        if (cinematic != null) cinematic.Begin();
-        else Debug.LogWarning("[PlanetEndTrigger] Немає EndingCinematicStarter у сцені");
-        onEnd?.Invoke();
+
+        if (cinematic != null)
+        {
+            cinematic.Begin();
+            onEnd?.Invoke();
+            yield return new WaitForSecondsRealtime(cinematicDuration);
+        }
+        else
+        {
+            Debug.LogWarning("[PlanetEndTrigger] Немає EndingCinematicStarter у сцені");
+            onEnd?.Invoke();
+        }
+
+        PauseMenu.ShowEndMenu();
     }
 }

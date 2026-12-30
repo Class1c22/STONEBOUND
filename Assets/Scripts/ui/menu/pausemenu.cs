@@ -23,6 +23,7 @@ public class PauseMenu : MonoBehaviour
     public static bool IsPaused { get; private set; }
     private static PauseMenu instance;
     private bool leaving; // вже виходимо або перезапускаємось
+    private bool endMode; // меню після кінцівки: без Resume та Escape
 
     private readonly List<Canvas> hiddenCanvases = new List<Canvas>();
     private readonly List<Graphic> hiddenGraphics = new List<Graphic>();
@@ -51,10 +52,13 @@ public class PauseMenu : MonoBehaviour
         // Поки догравається звук, не реагуємо ні на Escape, ні на кліки
         if (leaving) return;
 
+        // Під час кінцівки паузи немає
+        if (PlanetEndTrigger.IsEnding && !endMode) return;
+
         // Під час переходу між рівнями паузу відкрити не можна (а вже відкриту можна закрити)
         if (!IsPaused && TierTransition.Instance != null && TierTransition.Instance.IsBusy) return;
 
-        if (EscapePressed())
+        if (!endMode && EscapePressed())
         {
             if (IsPaused) Resume();
             else Pause();
@@ -64,7 +68,7 @@ public class PauseMenu : MonoBehaviour
         // Кліки перевіряємо самі, без EventSystem
         if (!IsPaused || !ClickPosition(out Vector2 position)) return;
 
-        if (IsOver(resumeButton, position)) Resume();
+        if (!endMode && IsOver(resumeButton, position)) Resume();
         else if (IsOver(restartButton, position)) Restart();
         else if (IsOver(exitButton, position)) Exit();
     }
@@ -131,6 +135,20 @@ public class PauseMenu : MonoBehaviour
         menu.SetActive(true);
         Time.timeScale = 0f;
         AudioListener.pause = true;
+    }
+
+    // Викликається після кінцевої катсцени
+    public static void ShowEndMenu()
+    {
+        if (instance == null)
+        {
+            Debug.LogWarning("[PauseMenu] Меню паузи немає: запускай гру з першої сцени");
+            return;
+        }
+
+        instance.endMode = true;
+        instance.resumeButton.gameObject.SetActive(false);
+        if (!IsPaused) instance.Pause();
     }
 
     public void Resume()
