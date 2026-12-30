@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 public class FollowCamera : MonoBehaviour
 {
@@ -12,6 +13,12 @@ public class FollowCamera : MonoBehaviour
     public float maxPitch = 70f;
     [Tooltip("Камера ніколи не опускається нижче цієї висоти (світова координата Y)")]
     public float minCameraHeight = 0.3f;
+
+    [Header("Обмеження FOV")]
+    [Tooltip("Найширший кут огляду на звичайних рівнях")]
+    [Range(40f, 100f)] public float maxFov = 70f;
+    [Tooltip("Найширший кут огляду на останньому рівні (остання сцена в Build Profiles)")]
+    [Range(40f, 100f)] public float lastLevelMaxFov = 55f;
 
     [Header("Тряска камери (тільки на великій швидкості)")]
     public bool shakeEnabled = true;
@@ -36,6 +43,28 @@ public class FollowCamera : MonoBehaviour
     bool hasPrevFocus;
     float smoothedSpeed;
     float shakeIntensity;
+
+    Camera cam;
+
+    void Awake()
+    {
+        cam = GetComponent<Camera>();
+        if (cam == null) cam = GetComponentInChildren<Camera>();
+        if (cam == null) cam = GetComponentInParent<Camera>();
+        Application.onBeforeRender += LimitFov;
+    }
+
+    void OnDestroy() => Application.onBeforeRender -= LimitFov;
+
+    // Викликається після всіх Update/LateUpdate, перед самим рендером,
+    // тому SpeedEffects чи TierTransition не можуть розтягнути FOV понад межу
+    void LimitFov()
+    {
+        if (cam == null) return;
+        bool lastLevel = SceneManager.GetActiveScene().buildIndex == SceneManager.sceneCountInBuildSettings - 1;
+        float limit = lastLevel ? lastLevelMaxFov : maxFov;
+        if (cam.fieldOfView > limit) cam.fieldOfView = limit;
+    }
 
     void Start()
     {

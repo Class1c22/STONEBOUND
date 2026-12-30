@@ -10,7 +10,7 @@ public class RockVoxelShell : MonoBehaviour
     [Tooltip("Скільки вокселів у радіусі на першій стадії")]
     public int voxelsPerRadius = 6;
     [Tooltip("Стеля, щоб не просідав FPS")]
-    public int maxVoxelRadius = 24;
+    public int maxVoxelRadius = 36;
     [Tooltip("Нерівність поверхні, у вокселях")]
     public float roughness = 1.2f;
     [Tooltip("Матеріал каменя")]
@@ -29,6 +29,7 @@ public class RockVoxelShell : MonoBehaviour
     Transform shell;
     Mesh mesh;
     int builtRadius = -1;
+    float nextBuildTime;
 
     void Start()
     {
@@ -69,13 +70,18 @@ public class RockVoxelShell : MonoBehaviour
     void LateUpdate()
     {
         int n = Mathf.Clamp(Mathf.RoundToInt(voxelsPerRadius * rock.SizeRatio), 2, maxVoxelRadius);
-        if (n != builtRadius) Build(n);
+        // під час росту перебудовуємо не частіше ніж раз на 0.15 с, щоб не було ривків
+        if (n != builtRadius && Time.unscaledTime >= nextBuildTime)
+        {
+            Build(n);
+            nextBuildTime = Time.unscaledTime + 0.15f;
+        }
 
         // між перебудовами плавно масштабуємо під поточний радіус
         Vector3 s = transform.lossyScale;
         float parent = Mathf.Max(s.x, s.y, s.z);
         shell.localPosition = col.center;
-        shell.localScale = Vector3.one * (rock.Radius / (n * parent));
+        shell.localScale = Vector3.one * (rock.Radius / (builtRadius * parent));
     }
 
     bool Solid(Vector3Int p, int n)

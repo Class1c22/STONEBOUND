@@ -5662,10 +5662,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::FollowCamera
   target: {fileID: 2032603332}
   distance: 5
+  zoomSmoothing: 2.5
   sensitivity: 0.15
   minPitch: -10
   maxPitch: 70
   minCameraHeight: 0.3
+  maxFov: 70
+  lastLevelMaxFov: 70.2
   shakeEnabled: 1
   shakeStartSpeed: 20
   shakeMaxSpeed: 45
@@ -13528,6 +13531,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8c1c09ebe82f0db4d91254dc0f1bd860, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2032603345}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8c1c09ebe82f0db4d91254dc0f1bd860, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2032603346}
   m_SourcePrefab: {fileID: 100100000, guid: 8c1c09ebe82f0db4d91254dc0f1bd860, type: 3}
 --- !u!4 &1961571802 stripped
 Transform:
@@ -13877,6 +13883,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 67af7a400a1f2a04ba93eafe595412cb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RockAbsorber
+  sizeMultiplier: 2
   suckRadius: 6
   pullSpeed: 14
   pullAcceleration: 60
@@ -13924,7 +13931,12 @@ MonoBehaviour:
   stageFloorOnBlast: 1
   showDebug: 1
   followCamera: {fileID: 330585548}
-  cameraFollowsGrowth: 0.8
+  stageCameraDistance:
+  - 1
+  - 1.65
+  - 2.45
+  - 3.5
+  - 4.8
 --- !u!114 &2032603338
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -14218,6 +14230,23 @@ MonoBehaviour:
   maxSpeed: 30
   maxVolume: 0.4
   smooth: 6
+--- !u!114 &2032603346
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2032603331}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 42cf5b55826e9d24da2929b26c704343, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RockVoxelShell
+  voxelsPerRadius: 6
+  maxVoxelRadius: 24
+  roughness: 1.2
+  material: {fileID: 2100000, guid: 4989e500fa2a6844e9ee507873d217c5, type: 2}
+  oldVisual: {fileID: 2032603332}
 --- !u!1 &2040621424
 GameObject:
   m_ObjectHideFlags: 0

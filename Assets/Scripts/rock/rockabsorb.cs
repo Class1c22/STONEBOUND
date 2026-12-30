@@ -12,6 +12,10 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(Rigidbody), typeof(SphereCollider))]
 public class RockAbsorber : MonoBehaviour
 {
+    [Header("Загальний розмір")]
+    [Tooltip("У скільки разів камінь більший, починаючи з другої стадії (перший камінь не змінюється)")]
+    public float sizeMultiplier = 2f;
+
     [Header("Всмоктування (кнопка E)")]
     [Tooltip("Дальність притягання (для початкового розміру каменя)")]
     public float suckRadius = 6f;
@@ -52,11 +56,11 @@ public class RockAbsorber : MonoBehaviour
     {
         return new List<RockStage>
         {
-            new RockStage { name = "Камінь", radiusRatio = 1.0f, speedMultiplier = 1.0f, forceMultiplier = 1.0f,  destroyRadiusMultiplier = 1.0f,  absorbCostMultiplier = 1.0f },
-            new RockStage { name = "Валун",  radiusRatio = 1.4f, speedMultiplier = 1.1f, forceMultiplier = 1.15f, destroyRadiusMultiplier = 1.2f,  absorbCostMultiplier = 1.5f },
-            new RockStage { name = "Брила",  radiusRatio = 1.9f, speedMultiplier = 1.2f, forceMultiplier = 1.3f,  destroyRadiusMultiplier = 1.45f, absorbCostMultiplier = 2.0f },
-            new RockStage { name = "Скеля",  radiusRatio = 2.6f, speedMultiplier = 1.3f, forceMultiplier = 1.5f,  destroyRadiusMultiplier = 1.75f, absorbCostMultiplier = 2.75f },
-            new RockStage { name = "Гора",   radiusRatio = 3.5f, speedMultiplier = 1.4f, forceMultiplier = 1.7f,  destroyRadiusMultiplier = 2.1f,  absorbCostMultiplier = 3.5f },
+            new RockStage { name = "Камінь", radiusRatio = 1.0f, speedMultiplier = 1.0f, forceMultiplier = 1.0f, destroyRadiusMultiplier = 1.0f, absorbCostMultiplier = 0.36f },
+            new RockStage { name = "Валун",  radiusRatio = 1.8f, speedMultiplier = 1.2f, forceMultiplier = 1.3f, destroyRadiusMultiplier = 1.5f, absorbCostMultiplier = 0.38f },
+            new RockStage { name = "Брила",  radiusRatio = 2.8f, speedMultiplier = 1.4f, forceMultiplier = 1.6f, destroyRadiusMultiplier = 2.1f, absorbCostMultiplier = 0.41f },
+            new RockStage { name = "Скеля",  radiusRatio = 4.2f, speedMultiplier = 1.6f, forceMultiplier = 2.0f, destroyRadiusMultiplier = 2.9f, absorbCostMultiplier = 0.5f },
+            new RockStage { name = "Гора",   radiusRatio = 6.0f, speedMultiplier = 1.8f, forceMultiplier = 2.4f, destroyRadiusMultiplier = 3.8f, absorbCostMultiplier = 0.6f },
         };
     }
 
@@ -81,9 +85,21 @@ public class RockAbsorber : MonoBehaviour
     public FollowCamera followCamera;
     // Базова відстань камери для стартового розміру (без урахування росту). Потрібна для переносу камери між сценами.
     public float BaseCameraDistance => baseCameraDistance;
-    [Range(0f, 1f)] public float cameraFollowsGrowth = 0.8f;
+    [Tooltip("У скільки разів далі камера на кожній стадії (по порядку stages)")]
+    public float[] stageCameraDistance = { 1f, 1.65f, 2.45f, 3.5f, 4.8f };
 
-    public float Radius => currentRadius;
+    public float Radius => currentRadius * SizeBoost;   // фактичний радіус каменя
+
+    // Перша стадія = 1, далі плавно росте до sizeMultiplier до другої стадії
+    float SizeBoost
+    {
+        get
+        {
+            if (stages == null || stages.Count < 2 || startRadius <= 0f) return 1f;
+            float t = Mathf.InverseLerp(1f, stages[1].radiusRatio, currentRadius / startRadius);
+            return Mathf.Lerp(1f, Mathf.Max(0.05f, sizeMultiplier), t);
+        }
+    }
     public float Volume => volume;
     public Vector3 WorldCenter => Center;
 
@@ -215,12 +231,26 @@ public class RockAbsorber : MonoBehaviour
         var kbd = Keyboard.current;
 
         // N: миттєвий перехід на наступну стадію
-        if (allowStageSkipKey && kbd != null && kbd[stageSkipKey].wasPressedThisFrame)
+        if (allowStageSkipKey && kbd != null && kbd[stageSkipKey].wasPressedThisFrame && !TransitionTakesKey())
             NextStageNow();
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         // тест прогресу: G додає 30% поточного об'єму (у релізній збірці цього коду немає)
         if (kbd != null && kbd.gKey.wasPressedThisFrame) DebugGrow(0.3f);
+#endif
+    }
+
+    // В Editor / Development build ту саму кнопку слухає TierTransition. Без цієї перевірки
+    // камінь за одне натискання перестрибував би дві стадії
+    bool TransitionTakesKey()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        var t = TierTransition.Instance;
+        int next = UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex + 1;
+        return t != null && t.debugKey == stageSkipKey
+               && next < UnityEngine.SceneManagement.SceneManager.sceneCountInBuildSettings;
+#else
+        return false;
 #endif
     }
 
@@ -246,6 +276,14 @@ public class RockAbsorber : MonoBehaviour
         currentRadius = startRadius * ratio;
         volume = startVolume * ratio * ratio * ratio;
         ApplySize();
+
+        // прикріплені шматки лишаються на поверхні, а не тонуть у більшому камені
+        foreach (Transform t in attached)
+        {
+            if (t == null) continue;
+            Vector3 dir = t.position - Center;
+            if (dir.magnitude < Radius) t.position = Center + dir.normalized * Radius;
+        }
     }
 
     // Після переходу в нову сцену: прив'язати камінь до камери нової сцени
@@ -254,7 +292,27 @@ public class RockAbsorber : MonoBehaviour
         followCamera = cam;
         if (cam == null) return;
         baseCameraDistance = cam.distance;   // відстань, задана в новій сцені для стартового розміру
-        cam.distance = baseCameraDistance * Mathf.Lerp(1f, currentRadius / origStartRadius, cameraFollowsGrowth);
+        cam.distance = baseCameraDistance * CameraMultiplier();
+    }
+
+    // У скільки разів відсунути камеру: залежить від стадії та розміру рівня
+    float CameraMultiplier()
+    {
+        float level = Mathf.Pow(baseScale, 0.9f);
+        if (stages == null || stageCameraDistance == null) return level;
+
+        int count = Mathf.Min(stages.Count, stageCameraDistance.Length);
+        if (count == 0) return level;
+
+        float ratio = SizeRatio;
+        for (int i = 0; i < count - 1; i++)
+        {
+            float a = stages[i].radiusRatio, b = stages[i + 1].radiusRatio;
+            if (ratio < b)
+                return level * Mathf.Lerp(stageCameraDistance[i], stageCameraDistance[i + 1],
+                                          Mathf.InverseLerp(a, b, ratio));
+        }
+        return level * stageCameraDistance[count - 1];
     }
 
     // Тестовий приріст об'єму без всмоктування (для налаштування темпу й перевірки переходу між ярусами)
@@ -284,10 +342,10 @@ public class RockAbsorber : MonoBehaviour
     {
         float ratio = currentRadius / startRadius;
 
-        col.radius = currentRadius / MaxScale();
+        col.radius = Radius / MaxScale();
         rb.mass = startMass * ratio * ratio * ratio;   // маса росте разом з об'ємом
 
-        float vis = currentRadius / origStartRadius;   // розмір відносно каменя 1-го рівня (з урахуванням Level Scale)
+        float vis = Radius / origStartRadius;   // розмір відносно каменя 1-го рівня (з урахуванням Level Scale)
         if (coreVisual != null)
         {
             coreVisual.localScale = coreBaseScale * vis;
@@ -296,7 +354,7 @@ public class RockAbsorber : MonoBehaviour
         }
 
         if (followCamera != null)
-            followCamera.distance = baseCameraDistance * Mathf.Lerp(1f, vis, cameraFollowsGrowth);
+            followCamera.distance = baseCameraDistance * CameraMultiplier();
 
         UpdateStage();
     }
@@ -320,12 +378,10 @@ public class RockAbsorber : MonoBehaviour
         }
     }
 
-    GUIStyle debugStyle;
-
     void Suck()
     {
         Vector3 center = Center;
-        float range = suckRadius * (currentRadius / origStartRadius);
+        float range = suckRadius * (Radius / origStartRadius);
         int n = Physics.OverlapSphereNonAlloc(center, range, buffer, ~0, QueryTriggerInteraction.Ignore);
 
         // обробляємо кожен Absorbable один раз (в уламка може бути кілька колайдерів)
@@ -346,7 +402,7 @@ public class RockAbsorber : MonoBehaviour
 
             Vector3 to = center - b.worldCenterOfMass;
             float dist = to.magnitude;
-            float reach = currentRadius + c.bounds.extents.magnitude * 0.6f;
+            float reach = Radius + c.bounds.extents.magnitude * 0.6f;
 
             if (dist <= reach)
             {
@@ -371,7 +427,7 @@ public class RockAbsorber : MonoBehaviour
         // фігура стає на поточну поверхню каменя
         Vector3 dir = t.position - center;
         dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Random.onUnitSphere;
-        t.position = center + dir * currentRadius;
+        t.position = center + dir * Radius;
         t.SetParent(transform, true);
 
         // колір для бару беремо ДО OnAbsorbed (воно обнуляє вокселі шматка)
